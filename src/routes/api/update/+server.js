@@ -1,36 +1,64 @@
-// ==================================================
-// File: src/routes/api/update/+server.js
-// Purpose: POST endpoint where the ESP8266 will send telemetry
-// URL: POST /api/update
-// ==================================================
-
 import { json } from '@sveltejs/kit';
-import { getDb } from '$lib/server/mongodb.js';
+import { getCorsHeaders, verifyDeviceToken, logServerEvent } from '$lib/server/config.js';
+import { adaptLegacyUpdatePayload, validateTelemetryPayload } from '$lib/server/validation.js';
+import { evaluateTelemetryAlerts } from '$lib/server/alerts.js';
+import {
+	saveTelemetry,
+	getReadings,
+	getSettings,
+	updateSettings,
+	addAlerts
+} from '$lib/server/store.js';
+
+export const OPTIONS = async ({ request }) => {
+	return new Response(null, { status: 204, headers: getCorsHeaders(request) });
+};
 
 export const POST = async ({ request }) => {
-  try {
-    const body = await request.json();
+	const headers = getCorsHeaders(request);
+	const auth = verifyDeviceToken(request);
+	if (!auth.authorized) {
+		return json({ ok: false, error: 'Unauthorized device token' }, { status: 401, headers });
+	}
 
-    const db = await getDb();
+	let body;
+	try {
+		body = await request.json();
+	} catch {
+		return json({ ok: false, error: 'Invalid JSON request body' }, { status: 400, headers });
+	}
 
-    // Insert telemetry into 'readings' collection
-    const readingsColl = db.collection('readings');
-    const readingDoc = Object.assign({}, body, { timestamp: new Date() });
-    await readingsColl.insertOne(readingDoc);
+	const adapted = adaptLegacyUpdatePayload(body);
+	const validation = validateTelemetryPayload(adapted, { defaultDataSource: 'LIVE' });
+	if (!validation.valid) {
+		return json(
+			{ ok: false, error: 'Validation failed', details: validation.errors },
+			{ status: 400, headers }
+		);
+	}
 
-    // Optionally update the singleton settings doc if threshold/systemStatus are provided
-    const settingsUpdates = {};
-    if (body.threshold !== undefined) settingsUpdates.threshold = body.threshold;
-    if (body.systemStatus !== undefined) settingsUpdates.systemStatus = body.systemStatus;
+	try {
+		const settings = await getSettings();
+		const prev = await getReadings({ dataSource: validation.data.dataSource, limit: 1 });
+		const saved = await saveTelemetry(validation.data);
+		const alerts = evaluateTelemetryAlerts(saved, prev[0] || null, settings);
+		if (alerts.length > 0) await addAlerts(alerts);
 
-    if (Object.keys(settingsUpdates).length > 0) {
-      const settingsColl = db.collection('settings');
-      await settingsColl.updateOne({ _id: 'singleton' }, { $set: settingsUpdates }, { upsert: true });
-    }
+		// Preserve optional threshold/systemStatus updates from legacy payloads safely
+		const settingsPatch = {};
+		if (body.threshold !== undefined && Number.isFinite(Number(body.threshold))) {
+			settingsPatch.threshold = Number(body.threshold);
+		}
+		if (body.systemStatus !== undefined && (body.systemStatus === 0 || body.systemStatus === 1)) {
+			settingsPatch.systemStatus = body.systemStatus;
+		}
+		if (Object.keys(settingsPatch).length > 0) {
+			await updateSettings(settingsPatch);
+		}
 
-    return json({ ok: true, message: 'saved' }, { headers: { 'Access-Control-Allow-Origin': '*' } });
-  } catch (err) {
-    console.error('POST /api/update error', err);
-    return json({ ok: false, error: String(err) }, { status: 500, headers: { 'Access-Control-Allow-Origin': '*' } });
-  }
+		return json({ ok: true, message: 'saved', readingId: saved.readingId }, { headers });
+	} catch (err) {
+		logServerEvent('error', 'api/update', 'POST failed', { error: err.message });
+		return json({ ok: false, error: 'Failed to save legacy telemetry' }, { status: 500, headers });
+	}
 };

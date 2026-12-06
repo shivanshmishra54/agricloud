@@ -1,0 +1,16 @@
+[
+  {
+    "modelVersion": "sugarcane-real_telemetry-20261206T104136Z",
+    "trainedAt": "2026-12-06T10:41:36.086521+00:00",
+    "cropType": "sugarcane",
+    "trainedOn": "REAL_TELEMETRY",
+    "status": "NOT_TRAINED",
+    "modelName": null,
+    "rmse": null,
+    "mae": null,
+    "r2": null,
+    "totalRows": 0,
+    "promotedToActive": true,
+    "notes": "Recorded NOT_TRAINED/INSUFFICIENT_DATA status."
+  }
+]

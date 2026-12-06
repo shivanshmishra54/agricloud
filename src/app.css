@@ -1,3 +1,86 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+	--cane-forest: #1b4332;
+	--cane-stalk: #2d6a4f;
+	--cane-leaf: #52b788;
+	--cane-cream: #faf8f3;
+	--cane-beige: #f3efe6;
+	--cane-sage: #d8e2dc;
+	--cane-charcoal: #1f2924;
+	--cane-muted: #526058;
+}
+
+@layer base {
+	body {
+		background-color: var(--cane-cream);
+		color: var(--cane-charcoal);
+		font-family:
+			'Plus Jakarta Sans',
+			'Inter',
+			system-ui,
+			-apple-system,
+			sans-serif;
+		overflow-x: clip;
+	}
+}
+
+/* Subtle sugarcane field grid/node texture */
+.cane-surface {
+	background-color: #ffffff;
+	border: 1px solid var(--cane-sage);
+	box-shadow: 0 1px 3px rgba(27, 67, 50, 0.04), 0 6px 20px rgba(27, 67, 50, 0.03);
+}
+
+.cane-surface-beige {
+	background-color: var(--cane-beige);
+	border: 1px solid var(--cane-sage);
+}
+
+.cane-card-hover {
+	transition:
+		transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 220ms ease;
+}
+
+.cane-card-hover:hover {
+	transform: translateY(-2px);
+	box-shadow: 0 8px 24px rgba(27, 67, 50, 0.08);
+	border-color: #b7c9bf;
+}
+
+/* Smooth page & staggered entrance animations */
+@keyframes caneFadeUp {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.animate-page-enter {
+	animation: caneFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-enter {
+	animation: caneFadeUp 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation-delay: calc(var(--stagger, 0) * 55ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.animate-page-enter,
+	.animate-card-enter {
+		animation: none !important;
+	}
+	.cane-card-hover,
+	.cane-card-hover:hover {
+		transition: none !important;
+		transform: none !important;
+	}
+}

@@ -1,0 +1,12 @@
+{
+  "cropType": "sugarcane",
+  "soilMoisture1": 48.2,
+  "soilMoisture1Prev": 48.9,
+  "soilMoisture2": null,
+  "soilMoisture2Prev": null,
+  "temperatureC": 31.2,
+  "humidityPercentage": 58.0,
+  "pumpStatus": "UNKNOWN",
+  "cropGrowthStage": "TILLERING",
+  "timeSinceIrrigationHrs": 18.0
+}

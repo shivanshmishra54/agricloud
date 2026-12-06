@@ -1,0 +1,8 @@
+{
+  "status": "NOT_TRAINED_NO_VALIDATED_LABELS",
+  "labeledRows": 0,
+  "requiredRows": 40,
+  "reason": "Only 0 validated irrigation target labels found (minimum 40 required). Using transparent configurable sugarcane rule-based advisory instead of fabricating labels.",
+  "modelsCompared": [],
+  "selectedModel": null
+}

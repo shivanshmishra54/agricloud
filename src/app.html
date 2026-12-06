@@ -4,27 +4,16 @@
 		<meta charset="utf-8" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.png" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+			rel="stylesheet"
+		/>
+		<title>AgriCloud — Sugarcane Smart Irrigation Advisory</title>
 		%sveltekit.head%
 	</head>
-	<body data-sveltekit-preload-data="hover">
+	<body data-sveltekit-preload-data="hover" class="bg-[#FAF8F3] text-[#1F2924] antialiased">
 		<div style="display: contents">%sveltekit.body%</div>
-		<!-- Plausible -->
-		<script defer data-domain="smartwateringsystem.pages.dev" src="https://plausible.io/js/script.js"></script>
-		<!-- Matomo -->
-		<script>
-		  var _paq = window._paq = window._paq || [];
-		  /* tracker methods like "setCustomDimension" should be called before "trackPageView" */
-		  _paq.push(['trackPageView']);
-		  _paq.push(['enableLinkTracking']);
-		  (function() {
-		    var u="https://smartwateringsystempagesdev.matomo.cloud/";
-		    _paq.push(['setTrackerUrl', u+'matomo.php']);
-		    _paq.push(['setSiteId', '1']);
-		    var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
-		    g.async=true; g.src='https://cdn.matomo.cloud/smartwateringsystempagesdev.matomo.cloud/matomo.js'; s.parentNode.insertBefore(g,s);
-		  })();
-		</script>
-		<!-- End Matomo Code -->
-
 	</body>
 </html>

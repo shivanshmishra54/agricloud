@@ -4,7 +4,7 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	kit: {
-		adapter: vercel()
+		adapter: vercel({ runtime: 'nodejs22.x' })
 	},
 	preprocess: vitePreprocess()
 };

@@ -1,0 +1,42 @@
+{
+  "cropType": "SUGARCANE",
+  "ruleAdvisory": {
+    "decision": "IRRIGATION_NOT_CURRENTLY_REQUIRED",
+    "soilCondition": "OPTIMAL",
+    "urgency": "LOW",
+    "reason": "Calibrated moisture: avg 53.1% (min 51.8%). Average moisture (53.1%) is within configured window (45.0%\u201375.0%). Crop growth stage is unknown; generic sugarcane baseline thresholds applied.",
+    "stageContext": {
+      "label": "Unknown Growth Stage",
+      "fao56_kc": null,
+      "sensitivity": "UNKNOWN",
+      "notes": "Crop growth stage not configured; using baseline configurable thresholds.",
+      "source": "Configurable Baseline"
+    },
+    "missingInformation": [
+      "Crop growth stage is unknown (configure in Settings for stage-aware context).",
+      "Soil type/texture not configured.",
+      "No rain gauge or flow-volume sensor connected; advice is moisture/climate-based only."
+    ],
+    "limitations": [
+      "Rule-based guidance uses configurable thresholds requiring local soil-type calibration.",
+      "Relay automation remains disabled; manual verification is required before irrigating."
+    ]
+  },
+  "anomalyDetection": {
+    "SOIL_01": {
+      "sensorId": "SOIL_01",
+      "status": "INSUFFICIENT_HISTORY",
+      "anomaliesDetected": 0,
+      "flags": [],
+      "note": "Need at least 4 sequential readings for statistical anomaly checks."
+    },
+    "SOIL_02": {
+      "sensorId": "SOIL_02",
+      "status": "INSUFFICIENT_HISTORY",
+      "anomaliesDetected": 0,
+      "flags": [],
+      "note": "Need at least 4 sequential readings for statistical anomaly checks."
+    }
+  },
+  "sensorForecasts": {}
+}

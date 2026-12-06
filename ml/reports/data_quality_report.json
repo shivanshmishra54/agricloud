@@ -1,0 +1,46 @@
+{
+  "quality": {
+    "rawInputRows": 2,
+    "validChronologicalRows": 2,
+    "duplicatesRemoved": 0,
+    "invalidTimestampDropped": 0,
+    "outliersFlagged": 0,
+    "durationHours": 0.5,
+    "medianSamplingMinutes": 30.0,
+    "sensor1CalibratedRows": 2,
+    "sensor2CalibratedRows": 2,
+    "sensor1CalibrationStatus": "CALIBRATED",
+    "sensor2CalibrationStatus": "CALIBRATED",
+    "temperatureCoveragePct": 100.0,
+    "humidityCoveragePct": 100.0,
+    "missingTemperaturePct": 0.0,
+    "missingHumidityPct": 0.0,
+    "irrigationCyclesObserved": 0,
+    "validatedLabelsCount": 0,
+    "cropStagesObserved": [
+      "UNKNOWN"
+    ]
+  },
+  "readiness": {
+    "smokeTestReady": false,
+    "productionFieldReady": false,
+    "status": "INSUFFICIENT_DATA",
+    "isDemoSource": false,
+    "blockers": [
+      "Only 2 calibrated sequential observations available; at least 30 required even for initial pipeline smoke-test."
+    ],
+    "warnings": [
+      "Dataset has 2 rows (< 200 recommended for reliable field generalization).",
+      "Collection span is 0.5h (< 72.0h multi-day minimum).",
+      "Observed only 0 complete irrigation wetting/drying cycle(s); >= 2 cycles recommended.",
+      "No validated sugarcane irrigation target labels present; classification model training skipped (rule-based advisory active).",
+      "Limited crop growth-stage coverage; model cannot generalize across sugarcane growth stages."
+    ],
+    "dataCollectionPlan": [
+      "1. Calibrate the active soil moisture sensor (SOIL_01) dry/wet ADC endpoints in actual soil.",
+      "2. Stream ESP32 + DHT22 telemetry every 15\u201330 minutes across at least 3\u20137 days covering >= 2 wetting/drying cycles.",
+      "3. Record sugarcane growth stage (Germination, Tillering, Grand Growth, Maturation) in Settings.",
+      "4. Re-run `python ml/pipeline.py --mode train --crop sugarcane --source live` once real readings accumulate."
+    ]
+  }
+}

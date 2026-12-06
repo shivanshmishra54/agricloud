@@ -23,3 +23,12 @@ vite.config.ts.timestamp-*
 # wrangler files
 .wrangler
 .dev.vars
+
+# Python & local dev data
+.venv/
+__pycache__/
+*.pyc
+data/
+ml/data/
+ml/artifacts/
+
