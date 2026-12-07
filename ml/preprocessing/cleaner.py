@@ -218,7 +218,9 @@ def assess_training_readiness(
             f"Only {max_cal} calibrated sequential observations available; at least {SMOKE_TEST_MIN_ROWS} required even for initial pipeline smoke-test."
         )
     if n_cal_1 == 0:
-        warnings.append("Active soil moisture sensor (SOIL_01) has no calibrated moisture % readings.")
+        warnings.append("Sensor 1 (SOIL_01) has no calibrated moisture % readings.")
+    if n_cal_2 == 0:
+        warnings.append("Sensor 2 (SOIL_02) has no calibrated moisture % readings.")
     if max_cal < PRODUCTION_RECOMMENDED_MIN_ROWS:
         warnings.append(
             f"Dataset has {max_cal} rows (< {PRODUCTION_RECOMMENDED_MIN_ROWS} recommended for reliable field generalization)."
@@ -249,7 +251,7 @@ def assess_training_readiness(
     )
 
     collection_plan = [
-        "1. Calibrate the active soil moisture sensor (SOIL_01) dry/wet ADC endpoints in actual soil.",
+        "1. Calibrate Sensor 1 (SOIL_01) and Sensor 2 (SOIL_02) dry/wet ADC endpoints in actual soil.",
         "2. Stream ESP32 + DHT22 telemetry every 15–30 minutes across at least 3–7 days covering >= 2 wetting/drying cycles.",
         "3. Record sugarcane growth stage (Germination, Tillering, Grand Growth, Maturation) in Settings.",
         "4. Re-run `python ml/pipeline.py --mode train --crop sugarcane --source live` once real readings accumulate.",

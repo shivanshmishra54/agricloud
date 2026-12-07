@@ -21,7 +21,7 @@
 		initialized = true;
 	}
 
-	$: activeSoil = getActiveSoilConfigs(localSensors)[0] || null;
+	$: activeSoils = getActiveSoilConfigs(localSensors);
 	$: dhtSensor = localSensors.find((s) => s.sensorType === 'DHT22') || null;
 
 	async function saveSystemSettings() {
@@ -86,7 +86,7 @@
 		<div>
 			<h1 class="text-2xl font-bold text-[#1F2924]">Settings & Calibration</h1>
 			<p class="text-sm text-[#526058] mt-1">
-				Configure sugarcane growth stage, moisture thresholds, and calibration endpoints for the active soil probe (SOIL_01).
+				Configure sugarcane growth stage, moisture thresholds, and calibration endpoints for SOIL_01 and SOIL_02.
 			</p>
 		</div>
 		<Button size="xs" color="light" on:click={() => syncFromStore($agriStore)}>
@@ -159,17 +159,17 @@
 				</Button>
 			</Card>
 
-			<!-- Single Sensor Calibration & Cloud Status -->
+			<!-- Dual Soil Sensor Calibration & Cloud Status -->
 			<div class="space-y-5">
-				{#if activeSoil}
+				{#each activeSoils as sensor, idx}
 					<Card class="min-w-full border border-[#D8E2DC] shadow-sm bg-white space-y-3.5">
 						<div class="flex items-center justify-between">
 							<div>
-								<h2 class="text-lg font-bold text-[#1F2924]">Soil Sensor Calibration</h2>
-								<p class="text-xs text-[#526058]">Active probe: {activeSoil.sensorId}</p>
+								<h2 class="text-lg font-bold text-[#1F2924]">Soil Sensor {idx + 1} Calibration</h2>
+								<p class="text-xs text-[#526058]">Active probe: {sensor.sensorId}</p>
 							</div>
-							<Badge color={activeSoil.calibration?.isCalibrated ? 'green' : 'yellow'}>
-								{activeSoil.calibration?.isCalibrated ? 'Calibrated' : 'Uncalibrated'}
+							<Badge color={sensor.calibration?.isCalibrated ? 'green' : 'yellow'}>
+								{sensor.calibration?.isCalibrated ? 'Calibrated' : 'Uncalibrated'}
 							</Badge>
 						</div>
 
@@ -179,8 +179,8 @@
 								<Input
 									type="number"
 									size="sm"
-									bind:value={activeSoil.calibration.dryRaw}
-									placeholder="e.g. 3000"
+									bind:value={sensor.calibration.dryRaw}
+									placeholder="e.g. 4095"
 								/>
 							</div>
 							<div>
@@ -188,8 +188,8 @@
 								<Input
 									type="number"
 									size="sm"
-									bind:value={activeSoil.calibration.wetRaw}
-									placeholder="e.g. 1100"
+									bind:value={sensor.calibration.wetRaw}
+									placeholder="e.g. 1872"
 								/>
 							</div>
 						</div>
@@ -197,17 +197,17 @@
 						<label class="flex items-center gap-2 text-xs text-[#1F2924] cursor-pointer">
 							<input
 								type="checkbox"
-								bind:checked={activeSoil.calibration.isCalibrated}
+								bind:checked={sensor.calibration.isCalibrated}
 								class="rounded text-[#1B4332]"
 							/>
-							<span>Mark {activeSoil.sensorId} calibration endpoints as verified</span>
+							<span>Mark {sensor.sensorId} calibration endpoints as verified</span>
 						</label>
 
-						<Button color="green" size="sm" on:click={() => saveSensor(activeSoil)} disabled={saving}>
-							{saving ? 'Saving...' : `Save ${activeSoil.sensorId} Calibration`}
+						<Button color="green" size="sm" on:click={() => saveSensor(sensor)} disabled={saving}>
+							{saving ? 'Saving...' : `Save ${sensor.sensorId} Calibration`}
 						</Button>
 					</Card>
-				{/if}
+				{/each}
 
 				<Card class="min-w-full border border-[#D8E2DC] shadow-sm bg-white space-y-2.5 text-xs text-[#526058]">
 					<h2 class="text-base font-bold text-[#1F2924]">Cloud & API Connectivity</h2>

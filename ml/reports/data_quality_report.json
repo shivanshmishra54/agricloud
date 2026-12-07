@@ -37,7 +37,7 @@
       "Limited crop growth-stage coverage; model cannot generalize across sugarcane growth stages."
     ],
     "dataCollectionPlan": [
-      "1. Calibrate the active soil moisture sensor (SOIL_01) dry/wet ADC endpoints in actual soil.",
+      "1. Calibrate Sensor 1 (SOIL_01) and Sensor 2 (SOIL_02) dry/wet ADC endpoints in actual soil.",
       "2. Stream ESP32 + DHT22 telemetry every 15\u201330 minutes across at least 3\u20137 days covering >= 2 wetting/drying cycles.",
       "3. Record sugarcane growth stage (Germination, Tillering, Grand Growth, Maturation) in Settings.",
       "4. Re-run `python ml/pipeline.py --mode train --crop sugarcane --source live` once real readings accumulate."

@@ -161,7 +161,7 @@
 							: 'bg-red-500'}"></span>
 				</div>
 				<p class="text-[11px] text-[#526058] mt-1">
-					ESP32 • 1 Soil (SOIL_01) • DHT22
+					ESP32 • 2 Soil (SOIL_01/02) • DHT22
 				</p>
 			</div>
 		{/if}

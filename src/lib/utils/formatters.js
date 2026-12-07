@@ -85,17 +85,13 @@ export function getUrgencyStyle(urgency) {
 }
 
 export function getActiveSoilConfigs(sensors = []) {
-	const soil = (sensors || []).filter((s) => s.sensorType === 'SOIL_MOISTURE');
-	const primary = soil.find((s) => s.sensorId === 'SOIL_01');
-	if (primary) return [primary];
-	return soil.filter((s) => s.sensorId !== 'SOIL_02' && s.sensorId !== 'SOIL_03').slice(0, 1);
+	return (sensors || [])
+		.filter((s) => s.sensorType === 'SOIL_MOISTURE' && s.sensorId !== 'SOIL_03')
+		.slice(0, 2);
 }
 
 export function getActiveSoilReadings(reading) {
-	const list = reading?.soilSensors || [];
-	const primary = list.find((s) => s.sensorId === 'SOIL_01');
-	if (primary) return [primary];
-	return list.filter((s) => s.sensorId !== 'SOIL_02' && s.sensorId !== 'SOIL_03').slice(0, 1);
+	return (reading?.soilSensors || []).filter((s) => s.sensorId !== 'SOIL_03').slice(0, 2);
 }
 
 export function prefersReducedMotion() {

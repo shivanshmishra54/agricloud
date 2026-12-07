@@ -1,7 +1,7 @@
 [
   {
-    "modelVersion": "sugarcane-real_telemetry-20261206T104136Z",
-    "trainedAt": "2026-12-06T10:41:36.086521+00:00",
+    "modelVersion": "sugarcane-real_telemetry-20261207T063516Z",
+    "trainedAt": "2026-12-07T06:35:16.135480+00:00",
     "cropType": "sugarcane",
     "trainedOn": "REAL_TELEMETRY",
     "status": "NOT_TRAINED",

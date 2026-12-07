@@ -359,7 +359,7 @@ describe('AgriCloud Sugarcane ML Advisory & Registry Transparency', () => {
 		expect(mockMl.modelStatus).toBe('TRAINED');
 		expect(mockMl.transparencyLabel).toBe('DEMO MODEL');
 		expect(mockMl.soilMoisture1Future).toBeTypeOf('number');
-		expect(mockMl.soilMoisture2Future).toBeNull();
+		expect(mockMl.soilMoisture2Future).toBeTypeOf('number');
 
 		const liveBlocked = await getMlAdvisory({
 			latestReading: readings[0],

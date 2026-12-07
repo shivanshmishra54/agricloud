@@ -16,25 +16,24 @@
 
 	$: state = $agriStore;
 	$: soilConfigs = getActiveSoilConfigs(state.sensors || []);
-	$: cfg = soilConfigs[0] || { sensorId: 'SOIL_01', label: 'Soil Moisture Sensor 1', status: 'OFFLINE' };
 	$: latest = state.latestReading;
 	$: readingsDesc = state.readings || [];
 	$: readingsAsc = [...readingsDesc].reverse();
 
-	$: latestSensor = getActiveSoilReadings(latest)[0] || null;
-	$: isDisconnected =
-		!latestSensor ||
-		(latestSensor.rawValue === null && latestSensor.moisturePercentage === null);
+	function getSensorLatest(sensorId) {
+		return getActiveSoilReadings(latest).find((s) => s.sensorId === sensorId) || null;
+	}
 
-	$: anyCalibrated = readingsAsc.some((r) => {
-		const s = getActiveSoilReadings(r)[0];
-		return s?.moisturePercentage !== null && s?.moisturePercentage !== undefined;
-	});
+	$: anyCalibrated = readingsAsc.some((r) =>
+		getActiveSoilReadings(r).some(
+			(s) => s.moisturePercentage !== null && s.moisturePercentage !== undefined
+		)
+	);
 	$: showCalibrated = chartMode === 'auto' && anyCalibrated;
 
 	$: moistureChartOptions = {
 		...getChartBaseOptions(),
-		chart: { ...getChartBaseOptions().chart, type: 'area', height: 320 },
+		chart: { ...getChartBaseOptions().chart, type: 'line', height: 320 },
 		xaxis: {
 			categories: readingsAsc.map((r) => formatShortTime(r.timestamp)),
 			labels: { style: { colors: '#526058', fontSize: '11px' } }
@@ -47,20 +46,14 @@
 				style: { fontSize: '12px', color: '#526058' }
 			}
 		},
-		colors: ['#1B4332'],
-		fill: {
-			type: 'gradient',
-			gradient: { shadeIntensity: 1, opacityFrom: 0.22, opacityTo: 0.03, stops: [0, 95] }
-		},
-		series: [
-			{
-				name: `${cfg.sensorId} (${showCalibrated ? '%' : 'Raw ADC'})`,
-				data: readingsAsc.map((r) => {
-					const found = getActiveSoilReadings(r)[0];
-					return showCalibrated ? (found?.moisturePercentage ?? null) : (found?.rawValue ?? null);
-				})
-			}
-		]
+		colors: ['#1B4332', '#B07D3C'],
+		series: soilConfigs.map((cfg, idx) => ({
+			name: `Sensor ${idx + 1} (${cfg.sensorId})`,
+			data: readingsAsc.map((r) => {
+				const found = getActiveSoilReadings(r).find((s) => s.sensorId === cfg.sensorId);
+				return showCalibrated ? (found?.moisturePercentage ?? null) : (found?.rawValue ?? null);
+			})
+		}))
 	};
 </script>
 
@@ -73,7 +66,7 @@
 		<div>
 			<h1 class="text-2xl font-bold text-[#1F2924]">Soil Moisture Monitoring</h1>
 			<p class="text-sm text-[#526058] mt-1">
-				Live and historical soil moisture readings from the active sugarcane root-zone probe ({cfg.sensorId}).
+				Live and historical readings across the {soilConfigs.length} active sugarcane soil moisture sensors (SOIL_01 &amp; SOIL_02).
 			</p>
 		</div>
 		<a
@@ -90,101 +83,91 @@
 			<p class="text-sm text-[#526058]">Loading soil moisture telemetry...</p>
 		</div>
 	{:else}
-		<!-- Single Soil Moisture Sensor Card -->
-		<section
-			style="--stagger: 0;"
-			class="cane-surface animate-card-enter rounded-2xl p-5 sm:p-6 space-y-5"
-		>
-			<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E4EAE3]">
-				<div>
-					<p class="text-[11px] font-bold uppercase tracking-wider text-[#2D6A4F]">
-						{cfg.sensorId}
-					</p>
-					<h2 class="text-lg font-bold text-[#1F2924] mt-0.5">
-						{cfg.label || 'Soil Moisture Sensor 1'}
-					</h2>
-				</div>
-				<div class="flex items-center gap-2.5">
-					<span class="text-xs text-[#526058]">
-						Last updated: <span class="font-semibold text-[#1F2924]">{formatTimestamp(latest?.timestamp)}</span>
-					</span>
-					<span
-						class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {cfg.status === 'ONLINE' || cfg.status === 'MOCK_ACTIVE'
-							? 'bg-[#E8F3EC] text-[#1B4332] border-[#C3DBC9]'
-							: cfg.status === 'DISCONNECTED'
-								? 'bg-red-50 text-red-800 border-red-200'
-								: 'bg-[#F3EFE6] text-[#526058] border-[#D8E2DC]'}"
-					>
-						{cfg.status === 'MOCK_ACTIVE' ? 'SIMULATED' : cfg.status}
-					</span>
-				</div>
-			</div>
+		<!-- 2 Soil Moisture Sensor Cards -->
+		<section class="grid grid-cols-1 md:grid-cols-2 gap-5">
+			{#each soilConfigs as cfg, index}
+				{@const r = getSensorLatest(cfg.sensorId)}
+				{@const isDisconnected = !r || (r.rawValue === null && r.moisturePercentage === null)}
 
-			{#if isDisconnected}
-				<div class="rounded-xl bg-[#F3EFE6]/70 border border-dashed border-[#B7C9BF] p-6 text-center">
-					<p class="text-sm font-semibold text-[#1F2924]">No soil reading available</p>
-					<p class="text-xs text-[#526058] mt-1">
-						{state.mode === 'LIVE'
-							? 'Sensor is offline or waiting for ESP32 POST /api/telemetry data.'
-							: 'Generate a mock reading in the header to inspect sample telemetry.'}
-					</p>
-				</div>
-			{:else}
-				<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-					<div class="rounded-xl bg-[#FAF8F3] border border-[#D8E2DC] p-4">
-						<p class="text-[11px] font-semibold uppercase tracking-wide text-[#526058]">Raw ADC Value</p>
-						<p class="text-2xl font-bold font-mono text-[#1F2924] mt-1.5">
-							{#if latestSensor.rawValue !== null && latestSensor.rawValue !== undefined}
-								<AnimatedNumber value={latestSensor.rawValue} decimals={0} />
-							{:else}
-								Unavailable
-							{/if}
-						</p>
-						<p class="text-[11px] text-[#526058] mt-1">12-bit ESP32 ADC range (0–4095)</p>
+				<div
+					style="--stagger: {index};"
+					class="cane-surface cane-card-hover animate-card-enter rounded-2xl p-5 flex flex-col justify-between gap-4"
+				>
+					<div class="flex items-start justify-between gap-2 pb-3 border-b border-[#E4EAE3]">
+						<div>
+							<p class="text-[11px] font-bold uppercase tracking-wider text-[#2D6A4F]">
+								{cfg.sensorId}
+							</p>
+							<h2 class="text-base font-bold text-[#1F2924] mt-0.5">
+								Soil Moisture Sensor {index + 1}
+							</h2>
+						</div>
+						<span
+							class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {cfg.status === 'ONLINE' || cfg.status === 'MOCK_ACTIVE'
+								? 'bg-[#E8F3EC] text-[#1B4332] border-[#C3DBC9]'
+								: cfg.status === 'DISCONNECTED'
+									? 'bg-red-50 text-red-800 border-red-200'
+									: 'bg-[#F3EFE6] text-[#526058] border-[#D8E2DC]'}"
+						>
+							{cfg.status === 'MOCK_ACTIVE' ? 'SIMULATED' : cfg.status}
+						</span>
 					</div>
 
-					<div class="rounded-xl bg-[#F2F7F4] border border-[#C3DBC9] p-4">
-						<p class="text-[11px] font-semibold uppercase tracking-wide text-[#2D6A4F]">
-							Calibrated Moisture
-						</p>
-						<p class="text-2xl font-bold text-[#1B4332] mt-1.5">
-							{#if latestSensor.moisturePercentage !== null && latestSensor.moisturePercentage !== undefined}
-								<AnimatedNumber value={latestSensor.moisturePercentage} decimals={1} suffix="%" />
-							{:else}
-								<span class="text-sm font-semibold text-[#526058]">Pending Calibration</span>
-							{/if}
-						</p>
-						<p class="text-[11px] text-[#526058] mt-1">
-							{latestSensor.moisturePercentage !== null && latestSensor.moisturePercentage !== undefined
-								? 'Computed from verified dry/wet endpoints'
-								: 'Configure dry & wet ADC points in Settings'}
-						</p>
-					</div>
+					{#if isDisconnected}
+						<div class="rounded-xl bg-[#F3EFE6]/70 border border-dashed border-[#B7C9BF] p-5 text-center">
+							<p class="text-xs font-semibold text-[#1F2924]">No reading available for {cfg.sensorId}</p>
+							<p class="text-[11px] text-[#526058] mt-1">
+								{state.mode === 'LIVE' ? 'Waiting for ESP32 sensor payload.' : 'Generate a mock reading to inspect telemetry.'}
+							</p>
+						</div>
+					{:else}
+						<div class="grid grid-cols-2 gap-3">
+							<div class="rounded-xl bg-[#FAF8F3] border border-[#D8E2DC] p-3.5">
+								<p class="text-[11px] font-semibold uppercase tracking-wide text-[#526058]">Raw ADC</p>
+								<p class="text-xl font-bold font-mono text-[#1F2924] mt-1">
+									<AnimatedNumber value={r.rawValue} decimals={0} />
+								</p>
+							</div>
+							<div class="rounded-xl bg-[#F2F7F4] border border-[#C3DBC9] p-3.5">
+								<p class="text-[11px] font-semibold uppercase tracking-wide text-[#2D6A4F]">Calibrated</p>
+								<p class="text-xl font-bold text-[#1B4332] mt-1">
+									{#if r.moisturePercentage !== null && r.moisturePercentage !== undefined}
+										<AnimatedNumber value={r.moisturePercentage} decimals={1} suffix="%" />
+									{:else}
+										<span class="text-xs font-semibold text-[#526058]">Not calibrated</span>
+									{/if}
+								</p>
+							</div>
+						</div>
+					{/if}
 
-					<div class="rounded-xl bg-[#FAF8F3] border border-[#D8E2DC] p-4">
-						<p class="text-[11px] font-semibold uppercase tracking-wide text-[#526058]">Calibration Status</p>
-						<p class="text-lg font-bold text-[#1F2924] mt-1.5">
-							{cfg.calibration?.isCalibrated ? 'Verified' : 'Uncalibrated'}
-						</p>
-						<p class="text-[11px] text-[#526058] mt-1">
-							{cfg.calibration?.isCalibrated
-								? `Dry ${cfg.calibration.dryRaw} • Wet ${cfg.calibration.wetRaw}`
-								: 'Using raw ADC only until calibrated'}
-						</p>
-					</div>
+					<dl class="space-y-1.5 text-xs pt-2 border-t border-[#E4EAE3]">
+						<div class="flex justify-between gap-2">
+							<dt class="text-[#526058]">Calibration Endpoints</dt>
+							<dd class="font-semibold text-[#1F2924]">
+								{cfg.calibration?.isCalibrated
+									? `Dry ${cfg.calibration.dryRaw} • Wet ${cfg.calibration.wetRaw}`
+									: 'Pending in Settings'}
+							</dd>
+						</div>
+						<div class="flex justify-between gap-2">
+							<dt class="text-[#526058]">Last Updated</dt>
+							<dd class="text-[#526058]">{formatTimestamp(latest?.timestamp)}</dd>
+						</div>
+					</dl>
 				</div>
-			{/if}
+			{/each}
 		</section>
 
-		<!-- Historical Soil Moisture Trend Chart -->
+		<!-- Historical Soil Moisture Chart (2 sensors) -->
 		<section class="cane-surface rounded-2xl p-5 sm:p-6">
 			<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
 				<div>
 					<h2 class="text-base font-bold text-[#1F2924]">Moisture Trend Chart</h2>
 					<p class="text-xs text-[#526058]">
 						{showCalibrated
-							? `Calibrated moisture percentage over time (${cfg.sensorId}).`
-							: `Raw 12-bit ADC readings over time (${cfg.sensorId}).`}
+							? 'Calibrated soil moisture percentage for Sensor 1 (SOIL_01) and Sensor 2 (SOIL_02).'
+							: 'Raw 12-bit ADC readings for Sensor 1 (SOIL_01) and Sensor 2 (SOIL_02).'}
 					</p>
 				</div>
 
@@ -222,7 +205,7 @@
 			{/if}
 		</section>
 
-		<!-- Historical Readings Table -->
+		<!-- Historical Readings Table (Both Sensors) -->
 		<section class="cane-surface rounded-2xl p-5 sm:p-6">
 			<div class="flex items-center justify-between mb-4">
 				<div>
@@ -246,23 +229,31 @@
 						<thead class="text-[#526058] uppercase border-b border-[#D8E2DC]">
 							<tr>
 								<th class="py-2.5 pr-4">Timestamp</th>
-								<th class="py-2.5 px-3">Sensor ID</th>
-								<th class="py-2.5 px-3">Raw ADC</th>
-								<th class="py-2.5 px-3">Calibrated %</th>
-								<th class="py-2.5 pl-3">Data Source</th>
+								<th class="py-2.5 px-3">SOIL_01 Raw</th>
+								<th class="py-2.5 px-3">SOIL_01 %</th>
+								<th class="py-2.5 px-3">SOIL_02 Raw</th>
+								<th class="py-2.5 px-3">SOIL_02 %</th>
+								<th class="py-2.5 pl-3">Source</th>
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-[#E4EAE3]">
 							{#each readingsDesc.slice(0, 25) as row}
-								{@const s = getActiveSoilReadings(row)[0]}
+								{@const list = getActiveSoilReadings(row)}
+								{@const s1 = list.find((item) => item.sensorId === 'SOIL_01')}
+								{@const s2 = list.find((item) => item.sensorId === 'SOIL_02')}
 								<tr class="hover:bg-[#FAF8F3]">
 									<td class="py-2.5 pr-4 font-medium text-[#1F2924]">{formatTimestamp(row.timestamp)}</td>
-									<td class="py-2.5 px-3 font-mono text-[#2D6A4F]">{s?.sensorId || cfg.sensorId}</td>
-									<td class="py-2.5 px-3 font-mono">{s?.rawValue ?? '—'}</td>
+									<td class="py-2.5 px-3 font-mono">{s1?.rawValue ?? '—'}</td>
 									<td class="py-2.5 px-3 font-semibold text-[#1B4332]">
-										{s?.moisturePercentage !== null && s?.moisturePercentage !== undefined
-											? formatNum(s.moisturePercentage, 1, '%')
-											: 'Uncalibrated'}
+										{s1?.moisturePercentage !== null && s1?.moisturePercentage !== undefined
+											? formatNum(s1.moisturePercentage, 1, '%')
+											: '—'}
+									</td>
+									<td class="py-2.5 px-3 font-mono">{s2?.rawValue ?? '—'}</td>
+									<td class="py-2.5 px-3 font-semibold text-[#1B4332]">
+										{s2?.moisturePercentage !== null && s2?.moisturePercentage !== undefined
+											? formatNum(s2.moisturePercentage, 1, '%')
+											: '—'}
 									</td>
 									<td class="py-2.5 pl-3">
 										<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border {row.dataSource === 'LIVE'

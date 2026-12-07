@@ -12,14 +12,18 @@
 		getUrgencyStyle
 	} from '$lib/utils/formatters.js';
 
+	let selectedChartSensor = 'SOIL_01';
+
 	$: state = $agriStore;
 	$: ruleAdv = state.ruleAdvisory;
 	$: mlAdv = state.mlAdvisory;
 	$: latest = state.latestReading;
 	$: soilConfigs = getActiveSoilConfigs(state.sensors || []);
 	$: activeReadings = getActiveSoilReadings(latest);
-	$: s1 = activeReadings[0] || null;
-	$: s1Cfg = soilConfigs[0] || { sensorId: 'SOIL_01', label: 'Soil Moisture Sensor 1' };
+	$: s1 = activeReadings.find((s) => s.sensorId === 'SOIL_01') || null;
+	$: s2 = activeReadings.find((s) => s.sensorId === 'SOIL_02') || null;
+	$: s1Cfg = soilConfigs.find((c) => c.sensorId === 'SOIL_01') || { sensorId: 'SOIL_01', label: 'Soil Moisture Sensor 1' };
+	$: s2Cfg = soilConfigs.find((c) => c.sensorId === 'SOIL_02') || { sensorId: 'SOIL_02', label: 'Soil Moisture Sensor 2' };
 
 	$: tempC = latest?.environment?.temperatureC ?? null;
 	$: humPct = latest?.environment?.humidityPercentage ?? null;
@@ -37,10 +41,12 @@
 	$: hasDataQualityWarning = dqWarnings.length > 0;
 
 	$: f1 = mlAdv?.sensorForecasts?.SOIL_01 || null;
+	$: f2 = mlAdv?.sensorForecasts?.SOIL_02 || null;
 	$: anomalyLive1 = mlAdv?.anomalyDetection?.liveChecks?.SOIL_01 || null;
+	$: anomalyLive2 = mlAdv?.anomalyDetection?.liveChecks?.SOIL_02 || null;
 
 	$: avpRows = (mlAdv?.actualVsPredicted || []).filter(
-		(r) => !r.sensorId || r.sensorId === s1Cfg.sensorId
+		(r) => !selectedChartSensor || r.sensorId === selectedChartSensor
 	);
 
 	$: actualVsPredChartOptions = {
@@ -62,11 +68,11 @@
 		stroke: { width: [2.5, 2], curve: 'smooth', dashArray: [0, 5] },
 		series: [
 			{
-				name: `${s1Cfg.sensorId} Actual (%)`,
+				name: `${selectedChartSensor} Actual (%)`,
 				data: avpRows.map((r) => r.actualMoisturePct)
 			},
 			{
-				name: `${s1Cfg.sensorId} Predicted (%)`,
+				name: `${selectedChartSensor} Predicted (%)`,
 				data: avpRows.map((r) => r.predictedMoisturePct)
 			}
 		]
@@ -140,7 +146,7 @@
 				Sugarcane AI & Irrigation Advisory
 			</h1>
 			<p class="text-sm text-[#526058] mt-1">
-				Sugarcane-specific irrigation decision support driven by {s1Cfg.sensorId} soil moisture and DHT22 temperature/humidity telemetry.
+				Sugarcane-specific irrigation decision support driven by SOIL_01, SOIL_02, and DHT22 telemetry.
 			</p>
 		</div>
 
@@ -165,7 +171,7 @@
 			<p class="text-sm text-[#526058]">Evaluating sugarcane telemetry and ML artifacts...</p>
 		</div>
 	{:else}
-		<!-- A. CURRENT SUGARCANE CONDITION (1 Soil Sensor + DHT22 Temp + DHT22 Humidity + Stage/Relay) -->
+		<!-- A. CURRENT SUGARCANE CONDITION (SOIL_01, SOIL_02, DHT22 Temp & Humidity, Stage/Relay) -->
 		<section aria-label="Current Sugarcane Condition">
 			<div class="flex items-center justify-between mb-3">
 				<h2 class="text-sm font-bold uppercase tracking-wider text-[#1B4332]">
@@ -179,11 +185,11 @@
 				</span>
 			</div>
 
-			<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-				<!-- Soil Moisture (SOIL_01) -->
+			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+				<!-- Soil Moisture 1 -->
 				<div class="cane-surface rounded-2xl p-4">
 					<div class="flex items-center justify-between gap-2">
-						<span class="text-xs font-semibold text-[#526058]">Soil Moisture</span>
+						<span class="text-xs font-semibold text-[#526058]">Soil Sensor 1</span>
 						<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F3EC] text-[#1B4332] border border-[#C3DBC9]">
 							{s1Cfg.sensorId}
 						</span>
@@ -199,6 +205,28 @@
 					</p>
 					<p class="text-xs text-[#526058] mt-1">
 						Raw ADC: {s1?.rawValue ?? '—'} • {s1?.moisturePercentage !== null && s1?.moisturePercentage !== undefined ? 'Calibrated' : 'Uncalibrated'}
+					</p>
+				</div>
+
+				<!-- Soil Moisture 2 -->
+				<div class="cane-surface rounded-2xl p-4">
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-xs font-semibold text-[#526058]">Soil Sensor 2</span>
+						<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F3EC] text-[#1B4332] border border-[#C3DBC9]">
+							{s2Cfg.sensorId}
+						</span>
+					</div>
+					<p class="text-2xl font-bold text-[#1F2924] mt-2">
+						{#if s2?.moisturePercentage !== null && s2?.moisturePercentage !== undefined}
+							{formatNum(s2.moisturePercentage, 1, '%')}
+						{:else if s2?.rawValue !== null && s2?.rawValue !== undefined}
+							{s2.rawValue} ADC
+						{:else}
+							Unavailable
+						{/if}
+					</p>
+					<p class="text-xs text-[#526058] mt-1">
+						Raw ADC: {s2?.rawValue ?? '—'} • {s2?.moisturePercentage !== null && s2?.moisturePercentage !== undefined ? 'Calibrated' : 'Uncalibrated'}
 					</p>
 				</div>
 
@@ -270,49 +298,70 @@
 							</span>
 						</div>
 						<p class="text-xs text-[#526058] mt-1">
-							Causal short-horizon moisture forecast (+1 sampling step) for {s1Cfg.sensorId}.
+							Independent causal short-horizon moisture forecast (+1 sampling step) for SOIL_01 and SOIL_02.
 						</p>
 					</div>
+
+					{#if mlAdv?.actualVsPredicted?.length > 0}
+						<div class="flex items-center gap-1.5 bg-[#F3EFE6] p-1 rounded-xl border border-[#D8E2DC]">
+							{#each ['SOIL_01', 'SOIL_02'] as sid}
+								<button
+									type="button"
+									on:click={() => (selectedChartSensor = sid)}
+									class="px-3 py-1 rounded-lg text-xs font-semibold transition-colors {selectedChartSensor === sid
+										? 'bg-[#1B4332] text-white'
+										: 'text-[#526058] hover:text-[#1F2924]'}"
+								>
+									{sid}
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 
 				{#if isTrained}
-					<div class="rounded-xl p-5 bg-[#FAF8F3] border border-[#D8E2DC]">
-						<div class="flex items-center justify-between gap-2">
-							<span class="text-xs font-bold text-[#1B4332]">
-								Active Soil Sensor Forecast ({s1Cfg.sensorId})
-							</span>
-							<span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold border {getTrendPillClass(f1?.trend)}">
-								{f1?.trend || 'UNAVAILABLE'}
-							</span>
-						</div>
+					<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+						{#each [
+							{ id: 'SOIL_01', label: 'Sensor 1 Forecast (SOIL_01)', data: f1 },
+							{ id: 'SOIL_02', label: 'Sensor 2 Forecast (SOIL_02)', data: f2 }
+						] as card}
+							<div class="rounded-xl p-4 bg-[#FAF8F3] border border-[#D8E2DC]">
+								<div class="flex items-center justify-between gap-2">
+									<span class="text-xs font-bold text-[#1B4332]">{card.label}</span>
+									<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border {getTrendPillClass(card.data?.trend)}">
+										{card.data?.trend || 'UNAVAILABLE'}
+									</span>
+								</div>
 
-						{#if f1?.predictedNextMoisturePct !== null && f1?.predictedNextMoisturePct !== undefined}
-							<div class="mt-3 flex flex-wrap items-baseline gap-3">
-								<span class="text-3xl font-bold text-[#1F2924]">
-									{formatNum(f1.predictedNextMoisturePct, 1, '%')}
-								</span>
-								<span class="text-xs font-semibold text-[#526058]">
-									from current {formatNum(f1.currentMoisturePct, 1, '%')}
-									({f1.expectedChangePct > 0 ? '+' : ''}{formatNum(f1.expectedChangePct, 2, '%')})
-								</span>
+								{#if card.data?.predictedNextMoisturePct !== null && card.data?.predictedNextMoisturePct !== undefined}
+									<div class="mt-3 flex flex-wrap items-baseline gap-3">
+										<span class="text-2xl font-bold text-[#1F2924]">
+											{formatNum(card.data.predictedNextMoisturePct, 1, '%')}
+										</span>
+										<span class="text-xs font-semibold text-[#526058]">
+											from {formatNum(card.data.currentMoisturePct, 1, '%')}
+											({card.data.expectedChangePct > 0 ? '+' : ''}{formatNum(card.data.expectedChangePct, 2, '%')})
+										</span>
+									</div>
+									{#if card.data.humidityAssumedFallback}
+										<p class="text-[11px] text-amber-700 mt-1.5">
+											Note: DHT22 humidity unavailable in latest reading; nominal fallback applied.
+										</p>
+									{/if}
+								{:else}
+									<p class="text-xs text-[#526058] mt-3">
+										Forecast unavailable until {card.id} is calibrated and streaming.
+									</p>
+								{/if}
 							</div>
-							{#if f1.humidityAssumedFallback}
-								<p class="text-[11px] text-amber-700 mt-2">
-									Note: DHT22 humidity unavailable in latest reading; nominal fallback applied in feature vector.
-								</p>
-							{/if}
-						{:else}
-							<p class="text-xs text-[#526058] mt-3">
-								Forecast unavailable until {s1Cfg.sensorId} calibration is verified and calibrated telemetry is streaming.
-							</p>
-						{/if}
+						{/each}
 					</div>
 
 					{#if avpRows.length > 0}
 						<div class="pt-2">
 							<div class="flex items-center justify-between mb-2">
 								<span class="text-xs font-semibold text-[#526058]">
-									Held-Out Test Evaluation: Actual vs Predicted ({s1Cfg.sensorId})
+									Held-Out Test Evaluation: Actual vs Predicted ({selectedChartSensor})
 								</span>
 								<span class="text-[11px] text-[#526058]">
 									{isDemoModel ? 'Synthetic DEMO_DATA validation' : 'Real telemetry test split'}
@@ -342,27 +391,35 @@
 						Fault vs. Crop Water Stress
 					</h2>
 					<p class="text-xs text-[#526058] mt-1">
-						Separates stuck ADC values, non-irrigation spikes, and probe dropouts on {s1Cfg.sensorId} from genuine soil drying.
+						Separates stuck ADC values, non-irrigation spikes, and probe dropouts on SOIL_01 &amp; SOIL_02 from genuine drying.
 					</p>
 				</div>
 
-				<div class="rounded-xl p-4 bg-[#FAF8F3] border border-[#D8E2DC]">
-					<div class="flex items-center justify-between">
-						<span class="text-xs font-bold text-[#1F2924]">{s1Cfg.sensorId}</span>
-						<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border {getAnomalyBadgeClass(anomalyLive1?.status)}">
-							{anomalyLive1?.status || 'UNAVAILABLE'}
-						</span>
-					</div>
-					<p class="text-xs text-[#526058] mt-2">
-						{anomalyLive1?.message || 'Waiting for sequential sensor history.'}
-					</p>
+				<div class="space-y-3">
+					{#each [
+						{ id: 'SOIL_01', check: anomalyLive1 },
+						{ id: 'SOIL_02', check: anomalyLive2 }
+					] as item}
+						<div class="rounded-xl p-3.5 bg-[#FAF8F3] border border-[#D8E2DC]">
+							<div class="flex items-center justify-between">
+								<span class="text-xs font-bold text-[#1F2924]">{item.id}</span>
+								<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border {getAnomalyBadgeClass(item.check?.status)}">
+									{item.check?.status || 'UNAVAILABLE'}
+								</span>
+							</div>
+							<p class="text-xs text-[#526058] mt-1.5">
+								{item.check?.message || 'Waiting for sequential sensor history.'}
+							</p>
+						</div>
+					{/each}
 				</div>
 
-				{#if mlAdv?.anomalyDetection?.trainingSummary?.SOIL_01}
+				{#if mlAdv?.anomalyDetection?.trainingSummary}
 					<div class="rounded-xl p-3.5 bg-[#F2F7F4] border border-[#C3DBC9] text-xs text-[#1B4332]">
 						<p class="font-semibold">Training Series Diagnostics</p>
 						<p class="mt-1">
-							{s1Cfg.sensorId} anomalies flagged: {mlAdv.anomalyDetection.trainingSummary.SOIL_01.totalAnomalies ?? 0}
+							SOIL_01: {mlAdv.anomalyDetection.trainingSummary.SOIL_01?.totalAnomalies ?? 0} anomalies
+							• SOIL_02: {mlAdv.anomalyDetection.trainingSummary.SOIL_02?.totalAnomalies ?? 0} anomalies
 						</p>
 					</div>
 				{/if}

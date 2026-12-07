@@ -21,11 +21,13 @@
 	$: primaryDevice = devices[0] || null;
 	$: espStatus = primaryDevice?.connectivity?.status || 'OFFLINE';
 
-	// Working hardware scope: 1 soil moisture sensor (SOIL_01), 1 DHT22, optional relay status
+	// Working hardware scope: 2 soil moisture sensors (SOIL_01, SOIL_02), 1 DHT22, optional relay status
 	$: soilConfigs = getActiveSoilConfigs(state.sensors || []);
 	$: activeSoilReadings = getActiveSoilReadings(latest);
 	$: sensor1Cfg = soilConfigs[0] || { sensorId: 'SOIL_01', label: 'Soil Moisture Sensor 1', status: 'OFFLINE' };
-	$: sensor1Reading = activeSoilReadings[0] || null;
+	$: sensor2Cfg = soilConfigs[1] || { sensorId: 'SOIL_02', label: 'Soil Moisture Sensor 2', status: 'OFFLINE' };
+	$: sensor1Reading = activeSoilReadings.find((s) => s.sensorId === sensor1Cfg.sensorId) || null;
+	$: sensor2Reading = activeSoilReadings.find((s) => s.sensorId === sensor2Cfg.sensorId) || null;
 
 	// DHT22 temperature + relative humidity
 	$: tempC = latest?.environment?.temperatureC ?? null;
@@ -43,14 +45,15 @@
 
 	$: timeLabels = readingsAsc.map((r) => formatShortTime(r.timestamp));
 
-	// 1. Single Soil Moisture Sensor Trend Chart (SOIL_01)
-	$: hasCalibratedSeries = readingsAsc.some((r) => {
-		const s = getActiveSoilReadings(r)[0];
-		return s?.moisturePercentage !== null && s?.moisturePercentage !== undefined;
-	});
+	// 1. Soil Moisture Trends Chart (2 sensors: SOIL_01 & SOIL_02)
+	$: hasCalibratedSeries = readingsAsc.some((r) =>
+		getActiveSoilReadings(r).some(
+			(s) => s.moisturePercentage !== null && s.moisturePercentage !== undefined
+		)
+	);
 	$: soilChartOptions = {
 		...getChartBaseOptions(),
-		chart: { ...getChartBaseOptions().chart, type: 'area', height: 270 },
+		chart: { ...getChartBaseOptions().chart, type: 'line', height: 270 },
 		xaxis: {
 			categories: timeLabels,
 			labels: { style: { colors: '#526058', fontSize: '11px' } }
@@ -63,20 +66,14 @@
 				style: { fontSize: '12px', color: '#526058' }
 			}
 		},
-		colors: ['#1B4332'],
-		fill: {
-			type: 'gradient',
-			gradient: { shadeIntensity: 1, opacityFrom: 0.22, opacityTo: 0.03, stops: [0, 95] }
-		},
-		series: [
-			{
-				name: `${sensor1Cfg.sensorId} (${hasCalibratedSeries ? '%' : 'Raw ADC'})`,
-				data: readingsAsc.map((r) => {
-					const s = getActiveSoilReadings(r)[0];
-					return hasCalibratedSeries ? (s?.moisturePercentage ?? null) : (s?.rawValue ?? null);
-				})
-			}
-		]
+		colors: ['#1B4332', '#B07D3C'],
+		series: [sensor1Cfg, sensor2Cfg].map((cfg, idx) => ({
+			name: `Sensor ${idx + 1} (${cfg.sensorId})`,
+			data: readingsAsc.map((r) => {
+				const s = getActiveSoilReadings(r).find((item) => item.sensorId === cfg.sensorId);
+				return hasCalibratedSeries ? (s?.moisturePercentage ?? null) : (s?.rawValue ?? null);
+			})
+		}))
 	};
 
 	// 2. Temperature Trends Chart
@@ -190,13 +187,13 @@
 			<p class="text-sm font-medium text-[#526058]">Loading sugarcane field telemetry...</p>
 		</div>
 	{:else}
-		<!-- Core Working Hardware Cards: 1 Soil Moisture Sensor, DHT22 Temp & Humidity, ESP32 Connectivity, Relay Status -->
-		<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-			<!-- 1. Soil Moisture Sensor (SOIL_01) -->
+		<!-- Core Working Hardware Cards: 2 Soil Moisture Sensors, DHT22 Temp & Humidity, ESP32 Connectivity, Relay Status -->
+		<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+			<!-- 1. Soil Moisture Sensor 1 -->
 			<KpiCard
 				stagger={0}
 				accent="forest"
-				label="Soil Moisture"
+				label="Soil Moisture Sensor 1"
 				subtext={sensor1Reading
 					? `Raw ADC: ${sensor1Reading.rawValue ?? 'Unavailable'}`
 					: 'Waiting for SOIL_01 reading'}
@@ -225,9 +222,42 @@
 				</div>
 			</KpiCard>
 
-			<!-- 2. Air Temperature (DHT22) -->
+			<!-- 2. Soil Moisture Sensor 2 -->
 			<KpiCard
 				stagger={1}
+				accent="leaf"
+				label="Soil Moisture Sensor 2"
+				subtext={sensor2Reading
+					? `Raw ADC: ${sensor2Reading.rawValue ?? 'Unavailable'}`
+					: 'Waiting for SOIL_02 reading'}
+			>
+				<svg slot="icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-3-3m3 3l3-3M5 19h14" />
+				</svg>
+				<span
+					slot="badge"
+					class="px-2 py-0.5 rounded-full text-[11px] font-semibold border {sensor2Reading?.moisturePercentage !== null && sensor2Reading?.moisturePercentage !== undefined
+						? 'bg-[#E8F3EC] text-[#1B4332] border-[#C3DBC9]'
+						: 'bg-[#F3EFE6] text-[#526058] border-[#D8E2DC]'}"
+				>
+					{sensor2Reading?.moisturePercentage !== null && sensor2Reading?.moisturePercentage !== undefined
+						? 'SOIL_02 • Calibrated'
+						: 'SOIL_02 • Raw'}
+				</span>
+				<div slot="value">
+					{#if sensor2Reading?.moisturePercentage !== null && sensor2Reading?.moisturePercentage !== undefined}
+						<AnimatedNumber value={sensor2Reading.moisturePercentage} decimals={1} suffix="%" />
+					{:else if sensor2Reading?.rawValue !== null && sensor2Reading?.rawValue !== undefined}
+						<AnimatedNumber value={sensor2Reading.rawValue} decimals={0} suffix=" ADC" />
+					{:else}
+						<span class="text-lg text-[#526058]">Unavailable</span>
+					{/if}
+				</div>
+			</KpiCard>
+
+			<!-- 3. Air Temperature (DHT22) -->
+			<KpiCard
+				stagger={2}
 				accent="warm"
 				label="Air Temperature"
 				subtext={latest?.timestamp ? `Updated ${formatShortTime(latest.timestamp)}` : 'Measured by DHT22'}
@@ -250,9 +280,9 @@
 				</div>
 			</KpiCard>
 
-			<!-- 3. Relative Humidity (DHT22) -->
+			<!-- 4. Relative Humidity (DHT22) -->
 			<KpiCard
-				stagger={2}
+				stagger={3}
 				accent="sky"
 				label="Relative Humidity"
 				subtext={latest?.timestamp ? `Updated ${formatShortTime(latest.timestamp)}` : 'Measured by DHT22'}
@@ -275,9 +305,9 @@
 				</div>
 			</KpiCard>
 
-			<!-- 4. ESP32 Connection Status -->
+			<!-- 5. ESP32 Connection Status -->
 			<KpiCard
-				stagger={3}
+				stagger={4}
 				accent="neutral"
 				label="ESP32 Status"
 				subtext={primaryDevice
@@ -302,10 +332,10 @@
 				</div>
 			</KpiCard>
 
-			<!-- 5. Relay / Pump Status (UNKNOWN when unconfirmed) -->
+			<!-- 6. Relay / Pump Status -->
 			<KpiCard
-				stagger={4}
-				accent="leaf"
+				stagger={5}
+				accent="forest"
 				label="Relay / Pump"
 				subtext={pumpStatus === 'UNKNOWN'
 					? 'Telemetry state unavailable'
@@ -330,7 +360,7 @@
 			</KpiCard>
 		</section>
 
-		<!-- Trend Charts: Single Soil Sensor + DHT22 Temperature + DHT22 Humidity -->
+		<!-- Trend Charts: Dual Soil Sensors + DHT22 Temperature + DHT22 Humidity -->
 		{#if readingsAsc.length === 0}
 			<EmptyState
 				title="No telemetry readings recorded in {state.mode} mode"
@@ -343,9 +373,9 @@
 				<div style="--stagger: 1;" class="cane-surface animate-card-enter rounded-2xl p-5 lg:col-span-2">
 					<div class="flex items-center justify-between mb-3">
 						<div>
-							<h2 class="text-base font-bold text-[#1F2924]">Soil Moisture Trend</h2>
+							<h2 class="text-base font-bold text-[#1F2924]">Soil Moisture Trends</h2>
 							<p class="text-xs text-[#526058]">
-								Single sensor {sensor1Cfg.sensorId} ({hasCalibratedSeries ? 'calibrated %' : 'raw ADC'})
+								2 soil sensors: SOIL_01 &amp; SOIL_02 ({hasCalibratedSeries ? 'calibrated %' : 'raw ADC'})
 							</p>
 						</div>
 						<a href="/soil" class="text-xs font-semibold text-[#2D6A4F] hover:text-[#1B4332]">

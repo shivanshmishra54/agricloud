@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getLatestMlReport } from './store.js';
 
-const ACTIVE_SENSOR_IDS = ['SOIL_01'];
+const ACTIVE_SENSOR_IDS = ['SOIL_01', 'SOIL_02'];
 
 const STAGE_ENCODING = {
 	UNKNOWN: 0.0,
@@ -56,10 +56,7 @@ const STAGE_PROFILES = {
 };
 
 function filterActiveSoilSensors(soilSensors = []) {
-	const list = (soilSensors || []).filter(Boolean);
-	const primary = list.filter((s) => ACTIVE_SENSOR_IDS.includes(s.sensorId));
-	if (primary.length > 0) return primary;
-	return list.filter((s) => s.sensorId !== 'SOIL_02' && s.sensorId !== 'SOIL_03').slice(0, 1);
+	return (soilSensors || []).filter((s) => s && ACTIVE_SENSOR_IDS.includes(s.sensorId));
 }
 
 function resolveStageKey(latestReading, plots = [], settings = {}) {
@@ -76,12 +73,19 @@ function resolveStageKey(latestReading, plots = [], settings = {}) {
 
 function buildMissingInfoList(latestReading, activeSensors, stageKey) {
 	const missing = [];
-	const s1 = activeSensors[0] || null;
+	const s1 = activeSensors.find((s) => s.sensorId === 'SOIL_01');
+	const s2 = activeSensors.find((s) => s.sensorId === 'SOIL_02');
 
 	if (!s1) {
-		missing.push('Soil Moisture Sensor (SOIL_01) reading is unavailable.');
+		missing.push('Soil Moisture Sensor 1 (SOIL_01) reading is unavailable.');
 	} else if (s1.moisturePercentage === null || s1.moisturePercentage === undefined) {
 		missing.push('SOIL_01 has raw ADC only; dry/wet calibration is required for calibrated moisture %.');
+	}
+
+	if (!s2) {
+		missing.push('Soil Moisture Sensor 2 (SOIL_02) reading is unavailable.');
+	} else if (s2.moisturePercentage === null || s2.moisturePercentage === undefined) {
+		missing.push('SOIL_02 has raw ADC only; dry/wet calibration is required for calibrated moisture %.');
 	}
 
 	const env = latestReading?.environment || {};
@@ -175,7 +179,8 @@ export function generateRuleBasedAdvisory({ latestReading, plots = [], settings 
 		? Number(thresholds.moistureOptimalMaxPct)
 		: stageProfile.optimalMaxPct;
 
-	const s1 = activeSensors[0] || null;
+	const s1 = activeSensors.find((s) => s.sensorId === 'SOIL_01') || null;
+	const s2 = activeSensors.find((s) => s.sensorId === 'SOIL_02') || null;
 	const avgMoisture =
 		calibratedSensors.reduce((sum, s) => sum + s.moisturePercentage, 0) / calibratedSensors.length;
 	const minSensor = [...calibratedSensors].sort(
@@ -226,7 +231,7 @@ export function generateRuleBasedAdvisory({ latestReading, plots = [], settings 
 		);
 	} else {
 		reasons.push(
-			`${s1?.sensorId || 'SOIL_01'} moisture is ${avgMoisture.toFixed(1)}%, within the ${optMin}–${optMax}% optimal sugarcane band.`
+			`Active sensors average ${avgMoisture.toFixed(1)}% (SOIL_01: ${s1?.moisturePercentage !== null && s1?.moisturePercentage !== undefined ? s1.moisturePercentage.toFixed(1) + '%' : 'N/A'}, SOIL_02: ${s2?.moisturePercentage !== null && s2?.moisturePercentage !== undefined ? s2.moisturePercentage.toFixed(1) + '%' : 'N/A'}), within ${optMin}–${optMax}% optimal sugarcane band.`
 		);
 	}
 
@@ -574,6 +579,7 @@ export async function getMlAdvisory({
 	}
 
 	const s1Points = extractSensorHistoryAsc(readings, latestReading, previousReading, 'SOIL_01');
+	const s2Points = extractSensorHistoryAsc(readings, latestReading, previousReading, 'SOIL_02');
 	const weights = report.selectedModel.inferenceWeights;
 	const stageCode = STAGE_ENCODING[stageKey] ?? 0.0;
 
@@ -584,12 +590,21 @@ export async function getMlAdvisory({
 		weights,
 		stageCode
 	});
+	const liveF2 = inferSensorForecast({
+		sensorId: 'SOIL_02',
+		sensorIndex: 2.0,
+		points: s2Points,
+		weights,
+		stageCode
+	});
 
 	const anomaly1 = detectLiveSensorAnomaly(s1Points, 'SOIL_01');
+	const anomaly2 = detectLiveSensorAnomaly(s2Points, 'SOIL_02');
 
 	const pred1 = liveF1.predictedNextMoisturePct;
-	const validPreds = [pred1].filter((v) => v !== null && v !== undefined);
-	const minPred = validPreds.length > 0 ? validPreds[0] : null;
+	const pred2 = liveF2.predictedNextMoisturePct;
+	const validPreds = [pred1, pred2].filter((v) => v !== null && v !== undefined);
+	const minPred = validPreds.length > 0 ? Math.min(...validPreds) : null;
 
 	const missingInformation = buildMissingInfoList(
 		latestReading,
@@ -603,15 +618,15 @@ export async function getMlAdvisory({
 
 	if (validPreds.length === 0) {
 		recommendedAction = 'WAIT_FOR_CALIBRATION';
-		decision = 'ML forecast waiting for calibrated SOIL_01 readings.';
+		decision = 'ML forecast waiting for calibrated SOIL_01 / SOIL_02 readings.';
 		reason =
-			'SOIL_01 lacks calibrated moisture % in the latest reading; calibrate dry and wet ADC points before trusting ML forecasts.';
+			'Active sensors lack calibrated moisture % in the latest reading; calibrate dry and wet ADC points before trusting ML forecasts.';
 	} else if (minPred < stageProfile.lowPct) {
 		recommendedAction = 'PREPARE_IRRIGATION';
 		decision = `Projected moisture drops to ${minPred.toFixed(1)}% (below ${stageProfile.lowPct}% for ${stageProfile.label}).`;
 		reason = `Next-step forecast indicates drying toward ${minPred.toFixed(1)}%. Inspect field soil and schedule irrigation manually if confirmed.`;
 	} else {
-		reason = `Projected next-step moisture for SOIL_01: ${pred1.toFixed(1)}% (stage threshold ${stageProfile.lowPct}%).`;
+		reason = `Projected next-step moisture: SOIL_01 ${pred1 !== null ? pred1.toFixed(1) + '%' : 'N/A'}, SOIL_02 ${pred2 !== null ? pred2.toFixed(1) + '%' : 'N/A'} (stage threshold ${stageProfile.lowPct}%).`;
 	}
 
 	const isDemo = report.trainedOn === 'DEMO_DATA';
@@ -634,19 +649,19 @@ export async function getMlAdvisory({
 		modelVersion: report.modelVersion || null,
 		trainedAt: report.trainedAt || null,
 		soilMoisture1Future: pred1,
-		soilMoisture2Future: null,
+		soilMoisture2Future: pred2,
 		predictedNextMoisturePct: minPred,
 		sensorForecasts: {
 			SOIL_01: liveF1,
+			SOIL_02: liveF2,
 			trainingBaseline: report.sensorForecasts || null
 		},
-		actualVsPredicted: (report.actualVsPredicted || [])
-			.filter((r) => !r.sensorId || r.sensorId === 'SOIL_01')
-			.slice(-60),
+		actualVsPredicted: (report.actualVsPredicted || []).slice(-60),
 		anomalyDetection: {
 			trainingSummary: report.anomalyDetection || null,
 			liveChecks: {
-				SOIL_01: anomaly1
+				SOIL_01: anomaly1,
+				SOIL_02: anomaly2
 			}
 		},
 		dataQuality: report.dataQuality || null,
