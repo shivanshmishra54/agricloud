@@ -32,6 +32,14 @@ export function getMongoDbName() {
 	return (env.MONGODB_DB_NAME || 'agricloud').trim();
 }
 
+export function getGeminiApiKey() {
+	return (env.GEMINI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+}
+
+export function getGeminiModel() {
+	return (env.GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+}
+
 export function getCorsHeaders(request) {
 	const allowedRaw = (env.ALLOWED_ORIGINS || '*').trim();
 	const origin = request?.headers?.get('origin') || '';

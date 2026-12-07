@@ -33,6 +33,9 @@ import { POST as telemetryPost, GET as telemetryGet } from '../../routes/api/tel
 import { POST as irrigationPost } from '../../routes/api/irrigation/+server.js';
 import { GET as exportCsvGet } from '../../routes/api/export/csv/+server.js';
 import { GET as advisoryGet, POST as advisoryPost } from '../../routes/api/advisory/+server.js';
+import { GET as pumpCommandGet } from '../../routes/api/pump/command/+server.js';
+import { GET as chatGet, POST as chatPost } from '../../routes/api/chat/+server.js';
+import { callSehyoGChat } from './sehyog.js';
 
 describe('AgriCloud Payload Validation & Calibration', () => {
 	it('accepts valid 3-sensor ESP32 telemetry payload', () => {
@@ -175,12 +178,13 @@ describe('AgriCloud Storage, Safety Lock, MOCK/LIVE Isolation & API Routes', () 
 			thresholds: { moistureOptimalMinPct: 45, moistureOptimalMaxPct: 75 }
 		});
 
+		const baseMs = Date.now();
 		const dryReq = new Request('http://localhost/api/telemetry', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json', 'x-device-token': 'test-secret-token' },
 			body: JSON.stringify({
 				deviceId: 'AGRICLOUD_ESP32_01',
-				timestamp: '2026-12-07T07:20:00Z',
+				timestamp: new Date(baseMs).toISOString(),
 				dataSource: 'LIVE',
 				soilSensors: [
 					{ sensorId: 'SOIL_01', rawValue: 3500, moisturePercentage: 25 },
@@ -199,7 +203,7 @@ describe('AgriCloud Storage, Safety Lock, MOCK/LIVE Isolation & API Routes', () 
 			headers: { 'Content-Type': 'application/json', 'x-device-token': 'test-secret-token' },
 			body: JSON.stringify({
 				deviceId: 'AGRICLOUD_ESP32_01',
-				timestamp: '2026-12-07T07:20:20Z',
+				timestamp: new Date(baseMs + 2000).toISOString(),
 				dataSource: 'LIVE',
 				soilSensors: [{ sensorId: 'SOIL_01', rawValue: 3500, moisturePercentage: 25 }],
 				pump: { status: 'ON' }
@@ -215,7 +219,7 @@ describe('AgriCloud Storage, Safety Lock, MOCK/LIVE Isolation & API Routes', () 
 			headers: { 'Content-Type': 'application/json', 'x-device-token': 'test-secret-token' },
 			body: JSON.stringify({
 				deviceId: 'AGRICLOUD_ESP32_01',
-				timestamp: '2026-12-07T07:20:40Z',
+				timestamp: new Date(baseMs + 4000).toISOString(),
 				dataSource: 'LIVE',
 				soilSensors: [{ sensorId: 'SOIL_01', rawValue: 1900, moisturePercentage: 90 }],
 				pump: { status: 'OFF' }
@@ -498,5 +502,132 @@ describe('AgriCloud Sugarcane ML Advisory & Registry Transparency', () => {
 		});
 		const resHuge = await telemetryPost({ request: reqHuge });
 		expect(resHuge.status).toBe(413);
+	});
+});
+
+describe('Fast Pump Polling & SehyoG AI Assistant', () => {
+	beforeEach(async () => {
+		await clearMockData();
+		await updateSettings({
+			mode: 'MOCK',
+			hardwareConfirmed: false,
+			powerSupplyVerified: false,
+			pumpAutomationEnabled: false,
+			pumpControlMode: 'AUTO'
+		});
+	});
+
+	it('protects /api/pump/command with device token and reflects MANUAL_ON when unlocked', async () => {
+		const unauth = await pumpCommandGet({
+			request: new Request('http://localhost/api/pump/command')
+		});
+		expect(unauth.status).toBe(401);
+
+		await updateSettings({
+			hardwareConfirmed: true,
+			powerSupplyVerified: true,
+			pumpAutomationEnabled: true,
+			pumpControlMode: 'MANUAL_ON'
+		});
+
+		const authRes = await pumpCommandGet({
+			request: new Request('http://localhost/api/pump/command', {
+				headers: { 'x-device-token': 'test-secret-token' }
+			})
+		});
+		expect(authRes.status).toBe(200);
+		const body = await authRes.json();
+		expect(body.pumpAutomationEnabled).toBe(true);
+		expect(body.pumpControlMode).toBe('MANUAL_ON');
+		expect(body.recommendedPumpState).toBe('ON');
+	});
+
+	it('reports unconfigured Gemini status cleanly without GEMINI_API_KEY', async () => {
+		const statusJson = await (await chatGet({ request: new Request('http://localhost/api/chat') })).json();
+		expect(statusJson.assistantName).toBe('SehyoG AI');
+		expect(statusJson.configured).toBe(false);
+
+		const postRes = await chatPost({
+			request: new Request('http://localhost/api/chat', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ message: 'Status batao' })
+			})
+		});
+		expect(postRes.status).toBe(503);
+	});
+
+	it('passes full telemetry + ML context to Gemini and enforces safety lock on pump tool calls', async () => {
+		let capturedSystemInstruction = '';
+		let callCount = 0;
+
+		const fakeFetch = async (_url, opts) => {
+			callCount++;
+			const payload = JSON.parse(opts.body);
+			capturedSystemInstruction = payload.system_instruction.parts[0].text;
+			if (callCount === 1) {
+				return {
+					ok: true,
+					status: 200,
+					json: async () => ({
+						candidates: [
+							{
+								content: {
+									parts: [
+										{
+											functionCall: {
+												name: 'set_pump_mode',
+												args: { mode: 'MANUAL_ON', reason: 'User asked to start motor' }
+											}
+										}
+									]
+								}
+							}
+						]
+					})
+				};
+			}
+			return {
+				ok: true,
+				status: 200,
+				json: async () => ({
+					candidates: [
+						{
+							content: {
+								parts: [{ text: 'Handled pump action cleanly.' }]
+							}
+						}
+					]
+				})
+			};
+		};
+
+		// 1. Blocked while Settings safety lock is OFF
+		const lockedRes = await callSehyoGChat({
+			message: 'Motor ON kar do',
+			apiKeyOverride: 'fake-key-for-test',
+			fetchFn: fakeFetch
+		});
+		expect(lockedRes.ok).toBe(true);
+		expect(lockedRes.actionExecuted.result.blockedBySafetyLock).toBe(true);
+		expect(capturedSystemInstruction).toContain('"mlAdvisory"');
+		expect(capturedSystemInstruction).toContain('"pumpControl"');
+
+		// 2. Executes MANUAL_ON after Settings safety confirmation
+		await updateSettings({
+			hardwareConfirmed: true,
+			powerSupplyVerified: true,
+			pumpAutomationEnabled: true
+		});
+		callCount = 0;
+		const unlockedRes = await callSehyoGChat({
+			message: 'Motor ON kar do',
+			apiKeyOverride: 'fake-key-for-test',
+			fetchFn: fakeFetch
+		});
+		expect(unlockedRes.ok).toBe(true);
+		expect(unlockedRes.actionExecuted.result.ok).toBe(true);
+		expect(unlockedRes.actionExecuted.result.pumpControlMode).toBe('MANUAL_ON');
+		expect(unlockedRes.control.recommendedPumpState).toBe('ON');
 	});
 });

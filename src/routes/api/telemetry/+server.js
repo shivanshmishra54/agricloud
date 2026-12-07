@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getCorsHeaders, verifyDeviceToken, logServerEvent } from '$lib/server/config.js';
+import { evaluatePumpControl } from '$lib/server/pumpControl.js';
 import { validateTelemetryPayload } from '$lib/server/validation.js';
 import { evaluateTelemetryAlerts } from '$lib/server/alerts.js';
 import {
@@ -155,55 +156,7 @@ export const POST = async ({ request }) => {
 			await addAlerts(triggeredAlerts);
 		}
 
-		const automationAllowed = Boolean(
-			settings.pumpAutomationEnabled &&
-				settings.hardwareConfirmed &&
-				settings.powerSupplyVerified
-		);
-
-		let controlMode = ['AUTO', 'MANUAL_ON', 'MANUAL_OFF'].includes(settings.pumpControlMode)
-			? settings.pumpControlMode
-			: 'AUTO';
-		let recommendedPumpState = 'OFF';
-		let controlReason = 'Pump automation locked pending hardware safety confirmation.';
-
-		if (!automationAllowed) {
-			controlMode = 'AUTO';
-		} else if (controlMode === 'MANUAL_ON') {
-			recommendedPumpState = 'ON';
-			controlReason = 'Manual override active: Pump ON requested from dashboard.';
-		} else if (controlMode === 'MANUAL_OFF') {
-			recommendedPumpState = 'OFF';
-			controlReason = 'Manual override active: Pump OFF requested from dashboard.';
-		} else {
-			const calibratedMoistures = (saved.soilSensors || [])
-				.map((s) => s?.moisturePercentage)
-				.filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v)))
-				.map(Number);
-
-			if (calibratedMoistures.length === 0) {
-				recommendedPumpState = 'OFF';
-				controlReason = 'No calibrated soil moisture reading available; pump held OFF for safety.';
-			} else {
-				const avgMoisture =
-					calibratedMoistures.reduce((sum, val) => sum + val, 0) / calibratedMoistures.length;
-				const minPct = Number(settings.thresholds?.moistureOptimalMinPct ?? 45);
-				const rawMaxPct = Number(settings.thresholds?.moistureOptimalMaxPct ?? 75);
-				const maxPct = rawMaxPct > minPct ? rawMaxPct : minPct + 10;
-				const prevPumpOn = String(previousList[0]?.pump?.status || '').toUpperCase() === 'ON';
-
-				if (avgMoisture < minPct) {
-					recommendedPumpState = 'ON';
-					controlReason = `Auto mode: average calibrated moisture (${avgMoisture.toFixed(1)}%) is below target minimum (${minPct}%).`;
-				} else if (avgMoisture >= maxPct) {
-					recommendedPumpState = 'OFF';
-					controlReason = `Auto mode: average calibrated moisture (${avgMoisture.toFixed(1)}%) reached upper target (${maxPct}%).`;
-				} else {
-					recommendedPumpState = prevPumpOn ? 'ON' : 'OFF';
-					controlReason = `Auto mode: moisture (${avgMoisture.toFixed(1)}%) inside ${minPct}%–${maxPct}% hysteresis band; holding ${recommendedPumpState}.`;
-				}
-			}
-		}
+		const control = evaluatePumpControl(saved, previousList[0] || null, settings);
 
 		logServerEvent('info', 'api/telemetry', 'Telemetry ingested', {
 			deviceId: saved.deviceId,
@@ -220,12 +173,7 @@ export const POST = async ({ request }) => {
 				dataSource: saved.dataSource,
 				receivedAt: saved.receivedAt,
 				alertsTriggered: triggeredAlerts.length,
-				control: {
-					pumpAutomationEnabled: automationAllowed,
-					pumpControlMode: controlMode,
-					recommendedPumpState,
-					reason: controlReason
-				}
+				control
 			},
 			{ status: 201, headers }
 		);

@@ -5,6 +5,7 @@
 	import { agriStore } from '$lib/stores/agricloud.js';
 	import SugarcaneLogo from '$lib/components/SugarcaneLogo.svelte';
 	import BotanicalAccent from '$lib/components/BotanicalAccent.svelte';
+	import SehyoGChat from '$lib/components/SehyoGChat.svelte';
 
 	let sidebarCollapsed = false;
 	let mobileDrawerOpen = false;
@@ -333,4 +334,5 @@
 			</div>
 		</main>
 	</div>
+	<SehyoGChat />
 </div>
