@@ -2,10 +2,10 @@
 
 Use this guide on the hardware developer's laptop / ESP32 firmware to stream real sugarcane sensor telemetry directly to AgriCloud over HTTPS. You do **not** need MongoDB credentials, Vercel login access, or the software developer's laptop.
 
-## 1. Deployment Endpoints (Replace Placeholder After Production Deploy)
-- **Production Website URL:** `https://<YOUR_VERCEL_APP>.vercel.app`
-- **Production Telemetry Endpoint:** `https://<YOUR_VERCEL_APP>.vercel.app/api/telemetry`
-- **Production Health Check:** `https://<YOUR_VERCEL_APP>.vercel.app/api/health`
+## 1. Production Deployment Endpoints
+- **Production Website URL:** `https://agricloud.vercel.app`
+- **Production Telemetry Endpoint:** `https://agricloud.vercel.app/api/telemetry`
+- **Production Health Check:** `https://agricloud.vercel.app/api/health`
 - **HTTP Method:** `POST` (for `/api/telemetry`), `GET` (for `/api/health`)
 
 ## 2. Authentication & Required Headers
@@ -84,14 +84,14 @@ x-device-token: <YOUR_DEVICE_API_KEY>
 - `503 Service Unavailable`: `DEVICE_API_KEY` not configured on server.
 
 ## 5. Copyable `curl` Verification Command
-Replace `<YOUR_VERCEL_APP>` and `<YOUR_DEVICE_API_KEY>`:
+Ask the software developer privately for `<YOUR_DEVICE_API_KEY>`:
 ```bash
-curl -i -X POST "https://<YOUR_VERCEL_APP>.vercel.app/api/telemetry" \
+curl -i -X POST "https://agricloud.vercel.app/api/telemetry" \
   -H "Content-Type: application/json" \
   -H "x-device-token: <YOUR_DEVICE_API_KEY>" \
   -d '{
     "deviceId": "AGRICLOUD_ESP32_01",
-    "timestamp": "2026-12-06T12:00:00Z",
+    "timestamp": "2026-12-07T12:00:00Z",
     "dataSource": "LIVE",
     "soilSensors": [{ "sensorId": "SOIL_01", "rawValue": 1850, "moisturePercentage": null }],
     "environment": { "temperatureC": 29.4, "humidityPercentage": 61.2 },
@@ -101,7 +101,7 @@ curl -i -X POST "https://<YOUR_VERCEL_APP>.vercel.app/api/telemetry" \
 
 ## 6. Recommended ESP32 Firmware Behaviour
 1. **Sampling Interval:** Send readings every **15–30 minutes** (or every **60 seconds** during active calibration/bench testing).
-2. **TLS HTTPS Client:** Use `WiFiClientSecure` on ESP32 (`HTTPClient`) targeting `https://<YOUR_VERCEL_APP>.vercel.app/api/telemetry`.
+2. **TLS HTTPS Client:** Use `WiFiClientSecure` on ESP32 (`HTTPClient`) targeting `https://agricloud.vercel.app/api/telemetry`.
 3. **Retries & Backoff:**
    - Retry only on network timeout or HTTP `5xx` with exponential backoff (`5s`, `15s`, `45s`, max 3 retries).
    - Do **not** retry indefinitely on `400` or `401`; log the JSON error body to Serial Monitor and check token/payload formatting.

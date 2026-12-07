@@ -1,8 +1,10 @@
 # AgriCloud Production Deployment Architecture & Runbook
 
-## 1. Target Free-Tier Cloud Stack
-- **Frontend & Serverless API:** Vercel Hobby (`@sveltejs/adapter-vercel`, `nodejs22.x`)
-- **Cloud Database:** MongoDB Atlas Free Tier (`M0` cluster, database `agricloud`)
+## 1. Deployed Free-Tier Cloud Stack
+- **Production HTTPS URL:** `https://agricloud.vercel.app`
+- **Vercel Project:** `shivansh54iron-5039s-projects/agricloud` (Vercel Hobby, `@sveltejs/adapter-vercel`, `nodejs22.x`)
+- **Connected Git Repository:** `https://github.com/shivanshmishra54/agricloud` (`main` branch)
+- **Cloud Database:** MongoDB Atlas Free Tier (`M0` cluster, production DB `agricloud`, preview DB `agricloud_preview`)
 - **AI/ML Execution:** Offline Python training (`pandas`, `numpy`, `scikit-learn` / pure-Python fallback) on the developer's laptop; trained reports synced to MongoDB `ml_models` (`_id: "latest"`) — never executed inside Vercel serverless request handlers.
 
 ### Free-Tier Limits to Keep in Mind
