@@ -285,38 +285,54 @@ export async function callSehyoGChat({
 	}
 	contents.push({ role: 'user', parts: [{ text: String(message) }] });
 
-	const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+	const modelCandidates = Array.from(
+		new Set([model, 'gemini-3.5-flash-lite', 'gemini-3.5-flash'].filter(Boolean))
+	);
 
+	let activeModel = model;
 	let actionExecuted = null;
 	let latestControl = contextSnapshot.pumpControl;
 
 	for (let round = 0; round < 3; round++) {
-		const res = await fetchFn(endpoint, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				'x-goog-api-key': apiKey
-			},
-			body: JSON.stringify({
-				system_instruction: { parts: [{ text: systemText }] },
-				contents,
-				tools: SEHYOG_TOOLS,
-				generationConfig: {
-					temperature: 0.2,
-					maxOutputTokens: 700
-				}
-			})
+		let res = null;
+		let data = {};
+		const bodyJson = JSON.stringify({
+			system_instruction: { parts: [{ text: systemText }] },
+			contents,
+			tools: SEHYOG_TOOLS,
+			generationConfig: {
+				temperature: 0.2,
+				maxOutputTokens: 700
+			}
 		});
 
-		const data = await res.json().catch(() => ({}));
-		if (!res.ok) {
-			const msg = data?.error?.message || `Gemini API returned HTTP ${res.status}`;
-			logServerEvent('error', 'api/chat', 'Gemini request failed', { status: res.status, msg });
+		for (let idx = 0; idx < modelCandidates.length; idx++) {
+			activeModel = modelCandidates[idx];
+			const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent`;
+			res = await fetchFn(endpoint, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					'x-goog-api-key': apiKey
+				},
+				body: bodyJson
+			});
+			data = await res.json().catch(() => ({}));
+			if (res.ok || ![404, 429, 503].includes(res.status)) break;
+		}
+
+		if (!res || !res.ok) {
+			const msg = data?.error?.message || `Gemini API returned HTTP ${res?.status || 502}`;
+			logServerEvent('error', 'api/chat', 'Gemini request failed', {
+				status: res?.status || 502,
+				model: activeModel,
+				msg
+			});
 			return {
 				ok: false,
 				configured: true,
 				assistantName: 'SehyoG AI',
-				model,
+				model: activeModel,
 				error: msg
 			};
 		}
@@ -327,7 +343,7 @@ export async function callSehyoGChat({
 				ok: true,
 				configured: true,
 				assistantName: 'SehyoG AI',
-				model,
+				model: activeModel,
 				reply: text || 'No response returned by Gemini.',
 				actionExecuted,
 				control: latestControl
