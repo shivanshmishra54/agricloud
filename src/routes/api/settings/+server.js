@@ -52,6 +52,13 @@ export const POST = async ({ request }) => {
 		if (body.pumpAutomationEnabled !== undefined) {
 			updates.pumpAutomationEnabled = Boolean(body.pumpAutomationEnabled);
 		}
+		if (body.pumpControlMode !== undefined) {
+			const modeVal = String(body.pumpControlMode).trim().toUpperCase();
+			if (!['AUTO', 'MANUAL_ON', 'MANUAL_OFF'].includes(modeVal)) {
+				return json({ ok: false, error: 'pumpControlMode must be AUTO, MANUAL_ON, or MANUAL_OFF' }, { status: 400 });
+			}
+			updates.pumpControlMode = modeVal;
+		}
 		if (body.thresholds && typeof body.thresholds === 'object') {
 			const t = body.thresholds;
 			const cleanThresholds = {};

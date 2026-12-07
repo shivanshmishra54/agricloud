@@ -35,12 +35,20 @@
 				body: JSON.stringify({
 					cropGrowthStage: localSettings.cropGrowthStage,
 					deviceOfflineTimeoutSec: Number(localSettings.deviceOfflineTimeoutSec),
-					thresholds: localSettings.thresholds
+					thresholds: localSettings.thresholds,
+					hardwareConfirmed: Boolean(localSettings.hardwareConfirmed),
+					powerSupplyVerified: Boolean(localSettings.powerSupplyVerified),
+					pumpAutomationEnabled: Boolean(
+						localSettings.hardwareConfirmed &&
+							localSettings.powerSupplyVerified &&
+							localSettings.pumpAutomationEnabled
+					),
+					pumpControlMode: localSettings.pumpControlMode || 'AUTO'
 				})
 			});
 			const data = await res.json();
 			if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save settings');
-			feedback = 'Sugarcane growth stage and moisture thresholds saved.';
+			feedback = 'Sugarcane settings, thresholds, and pump safety config saved.';
 			await agriStore.refresh(60, true);
 			initialized = false;
 		} catch (err) {
@@ -154,8 +162,45 @@
 					</div>
 				</div>
 
+				<div class="p-3 rounded-xl bg-[#FAF8F3] border border-[#D8E2DC] space-y-2.5">
+					<p class="text-xs font-bold uppercase tracking-wider text-[#1B4332]">Relay &amp; Pump Safety Lock</p>
+					<label class="flex items-start gap-2 text-xs text-[#1F2924] cursor-pointer">
+						<input
+							type="checkbox"
+							class="mt-0.5 rounded border-[#C3DBC9] text-[#2D6A4F]"
+							bind:checked={localSettings.hardwareConfirmed}
+							on:change={() => {
+								if (!localSettings.hardwareConfirmed) localSettings.pumpAutomationEnabled = false;
+							}}
+						/>
+						<span>Relay hardware wired &amp; bench-tested safely (GPIO 26, Active-LOW)</span>
+					</label>
+					<label class="flex items-start gap-2 text-xs text-[#1F2924] cursor-pointer">
+						<input
+							type="checkbox"
+							class="mt-0.5 rounded border-[#C3DBC9] text-[#2D6A4F]"
+							bind:checked={localSettings.powerSupplyVerified}
+							on:change={() => {
+								if (!localSettings.powerSupplyVerified) localSettings.pumpAutomationEnabled = false;
+							}}
+						/>
+						<span>Pump power supply verified separately (NO/COM isolated circuit)</span>
+					</label>
+					<label class="flex items-start gap-2 text-xs text-[#1F2924] cursor-pointer">
+						<input
+							type="checkbox"
+							class="mt-0.5 rounded border-[#C3DBC9] text-[#2D6A4F]"
+							disabled={!localSettings.hardwareConfirmed || !localSettings.powerSupplyVerified}
+							bind:checked={localSettings.pumpAutomationEnabled}
+						/>
+						<span class={!localSettings.hardwareConfirmed || !localSettings.powerSupplyVerified ? 'opacity-50' : ''}>
+							Enable Cloud Auto &amp; Manual Pump Control
+						</span>
+					</label>
+				</div>
+
 				<Button color="green" size="sm" on:click={saveSystemSettings} disabled={saving}>
-					{saving ? 'Saving...' : 'Save Thresholds & Crop Stage'}
+					{saving ? 'Saving...' : 'Save Thresholds & Safety Config'}
 				</Button>
 			</Card>
 

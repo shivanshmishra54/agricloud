@@ -155,9 +155,16 @@ export async function updateSettings(partialUpdates) {
 		updatedAt: new Date().toISOString()
 	};
 
-	// Enforce safety lock: pumpAutomationEnabled cannot be true without hardware confirmation
+	// Enforce safety lock: pumpAutomationEnabled and MANUAL_ON cannot be active without hardware confirmation
 	if (!next.hardwareConfirmed || !next.powerSupplyVerified) {
 		next.pumpAutomationEnabled = false;
+		next.pumpControlMode = 'AUTO';
+	}
+	if (!next.pumpAutomationEnabled && next.pumpControlMode === 'MANUAL_ON') {
+		next.pumpControlMode = 'AUTO';
+	}
+	if (!['AUTO', 'MANUAL_ON', 'MANUAL_OFF'].includes(next.pumpControlMode)) {
+		next.pumpControlMode = 'AUTO';
 	}
 
 	const ctx = await getMongoOrFallback();

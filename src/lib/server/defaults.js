@@ -161,6 +161,7 @@ export function createDefaultSettings() {
 		_id: 'singleton',
 		mode: getEnvMode(),
 		pumpAutomationEnabled: false,
+		pumpControlMode: 'AUTO',
 		hardwareConfirmed: false,
 		powerSupplyVerified: false,
 		deviceOfflineTimeoutSec: 120,

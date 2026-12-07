@@ -159,9 +159,71 @@ describe('AgriCloud Storage, Safety Lock, MOCK/LIVE Isolation & API Routes', () 
 		const saved = await updateSettings({
 			hardwareConfirmed: false,
 			powerSupplyVerified: false,
-			pumpAutomationEnabled: true
+			pumpAutomationEnabled: true,
+			pumpControlMode: 'MANUAL_ON'
 		});
 		expect(saved.pumpAutomationEnabled).toBe(false);
+		expect(saved.pumpControlMode).toBe('AUTO');
+	});
+
+	it('returns threshold-based AUTO and manual override pump commands once safety is confirmed', async () => {
+		await updateSettings({
+			hardwareConfirmed: true,
+			powerSupplyVerified: true,
+			pumpAutomationEnabled: true,
+			pumpControlMode: 'AUTO',
+			thresholds: { moistureOptimalMinPct: 45, moistureOptimalMaxPct: 75 }
+		});
+
+		const dryReq = new Request('http://localhost/api/telemetry', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'x-device-token': 'test-secret-token' },
+			body: JSON.stringify({
+				deviceId: 'AGRICLOUD_ESP32_01',
+				timestamp: '2026-12-07T07:20:00Z',
+				dataSource: 'LIVE',
+				soilSensors: [
+					{ sensorId: 'SOIL_01', rawValue: 3500, moisturePercentage: 25 },
+					{ sensorId: 'SOIL_02', rawValue: 3400, moisturePercentage: 30 }
+				],
+				pump: { status: 'OFF' }
+			})
+		});
+		const dryRes = await (await telemetryPost({ request: dryReq })).json();
+		expect(dryRes.control.pumpAutomationEnabled).toBe(true);
+		expect(dryRes.control.recommendedPumpState).toBe('ON');
+
+		await updateSettings({ pumpControlMode: 'MANUAL_OFF' });
+		const manualOffReq = new Request('http://localhost/api/telemetry', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'x-device-token': 'test-secret-token' },
+			body: JSON.stringify({
+				deviceId: 'AGRICLOUD_ESP32_01',
+				timestamp: '2026-12-07T07:20:20Z',
+				dataSource: 'LIVE',
+				soilSensors: [{ sensorId: 'SOIL_01', rawValue: 3500, moisturePercentage: 25 }],
+				pump: { status: 'ON' }
+			})
+		});
+		const manualOffRes = await (await telemetryPost({ request: manualOffReq })).json();
+		expect(manualOffRes.control.pumpControlMode).toBe('MANUAL_OFF');
+		expect(manualOffRes.control.recommendedPumpState).toBe('OFF');
+
+		await updateSettings({ pumpControlMode: 'MANUAL_ON' });
+		const manualOnReq = new Request('http://localhost/api/telemetry', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'x-device-token': 'test-secret-token' },
+			body: JSON.stringify({
+				deviceId: 'AGRICLOUD_ESP32_01',
+				timestamp: '2026-12-07T07:20:40Z',
+				dataSource: 'LIVE',
+				soilSensors: [{ sensorId: 'SOIL_01', rawValue: 1900, moisturePercentage: 90 }],
+				pump: { status: 'OFF' }
+			})
+		});
+		const manualOnRes = await (await telemetryPost({ request: manualOnReq })).json();
+		expect(manualOnRes.control.pumpControlMode).toBe('MANUAL_ON');
+		expect(manualOnRes.control.recommendedPumpState).toBe('ON');
 	});
 
 	it('rejects unauthenticated telemetry POST when DEVICE_API_KEY is configured', async () => {

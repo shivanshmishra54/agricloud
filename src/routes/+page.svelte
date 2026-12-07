@@ -42,6 +42,43 @@
 	// Relay / pump status: never assume state; show UNKNOWN when unavailable
 	$: rawPump = latest?.pump?.status ? String(latest.pump.status).toUpperCase() : 'UNKNOWN';
 	$: pumpStatus = rawPump === 'ON' || rawPump === 'OFF' ? rawPump : 'UNKNOWN';
+	$: pumpAutomationUnlocked = Boolean(
+		state.settings?.pumpAutomationEnabled &&
+			state.settings?.hardwareConfirmed &&
+			state.settings?.powerSupplyVerified
+	);
+	$: pumpControlMode = state.settings?.pumpControlMode || 'AUTO';
+	let pumpSaving = false;
+	let pumpControlError = '';
+	let pumpControlFeedback = '';
+
+	async function setPumpControlMode(nextMode) {
+		pumpSaving = true;
+		pumpControlError = '';
+		pumpControlFeedback = '';
+		try {
+			const res = await fetch('/api/settings', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ pumpControlMode: nextMode })
+			});
+			const data = await res.json();
+			if (!res.ok || !data.ok) {
+				throw new Error(data.error || 'Failed to update pump mode');
+			}
+			pumpControlFeedback =
+				nextMode === 'MANUAL_ON'
+					? 'Manual ON queued — ESP32 switches motor ON on next telemetry sync.'
+					: nextMode === 'MANUAL_OFF'
+						? 'Manual OFF queued — ESP32 switches motor OFF on next telemetry sync.'
+						: 'Auto mode active — motor follows soil moisture thresholds.';
+			await agriStore.refresh(60, false);
+		} catch (err) {
+			pumpControlError = err.message;
+		} finally {
+			pumpSaving = false;
+		}
+	}
 
 	$: timeLabels = readingsAsc.map((r) => formatShortTime(r.timestamp));
 
@@ -337,9 +374,11 @@
 				stagger={5}
 				accent="forest"
 				label="Relay / Pump"
-				subtext={pumpStatus === 'UNKNOWN'
-					? 'Telemetry state unavailable'
-					: 'Reported state (controls disabled)'}
+				subtext={pumpAutomationUnlocked
+					? `Cloud command: ${pumpControlMode}`
+					: pumpStatus === 'UNKNOWN'
+						? 'Telemetry state unavailable'
+						: 'Safety lock active (Settings)'}
 			>
 				<svg slot="icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
 					<path stroke-linecap="round" stroke-linejoin="round" d="M5.636 18.364a9 9 0 010-12.728m12.728 0a9 9 0 010 12.728M13 12a1 1 0 11-2 0 1 1 0 012 0z" />
@@ -358,6 +397,70 @@
 					<span class="text-xl">{pumpStatus}</span>
 				</div>
 			</KpiCard>
+		</section>
+
+		<!-- Safety-Gated Pump / Relay Control Bar -->
+		<section class="cane-surface rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+			<div class="space-y-1">
+				<div class="flex flex-wrap items-center gap-2">
+					<h2 class="text-sm font-bold text-[#1F2924]">Pump &amp; Relay Control</h2>
+					<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border {pumpAutomationUnlocked
+						? 'bg-[#E8F3EC] text-[#1B4332] border-[#C3DBC9]'
+						: 'bg-amber-50 text-amber-800 border-amber-200'}">
+						{pumpAutomationUnlocked ? `UNLOCKED · ${pumpControlMode}` : 'LOCKED IN SETTINGS'}
+					</span>
+				</div>
+				{#if pumpAutomationUnlocked}
+					<p class="text-xs text-[#526058]">
+						Switch between threshold-based Auto Irrigation ({state.settings?.thresholds?.moistureOptimalMinPct ?? 45}%–{state.settings?.thresholds?.moistureOptimalMaxPct ?? 75}%) or manual motor ON/OFF override.
+					</p>
+				{:else}
+					<p class="text-xs text-[#526058]">
+						Relay automation is safety-locked. Confirm hardware &amp; power supply in
+						<a href="/settings" class="font-semibold text-[#1B4332] underline">Settings</a>
+						to enable Auto or Manual motor buttons.
+					</p>
+				{/if}
+				{#if pumpControlFeedback}
+					<p class="text-xs text-[#2D6A4F] font-medium">{pumpControlFeedback}</p>
+				{/if}
+				{#if pumpControlError}
+					<p class="text-xs text-red-700 font-medium">{pumpControlError}</p>
+				{/if}
+			</div>
+
+			<div class="flex flex-wrap items-center gap-2 shrink-0">
+				<button
+					type="button"
+					disabled={!pumpAutomationUnlocked || pumpSaving}
+					on:click={() => setPumpControlMode('AUTO')}
+					class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all disabled:opacity-45 {pumpControlMode === 'AUTO' && pumpAutomationUnlocked
+						? 'bg-[#1B4332] text-white border-[#1B4332]'
+						: 'bg-white text-[#1F2924] border-[#D8E2DC] hover:bg-[#F3EFE6]'}"
+				>
+					Auto Mode
+				</button>
+				<button
+					type="button"
+					disabled={!pumpAutomationUnlocked || pumpSaving}
+					on:click={() => setPumpControlMode('MANUAL_ON')}
+					class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all disabled:opacity-45 {pumpControlMode === 'MANUAL_ON' && pumpAutomationUnlocked
+						? 'bg-[#2D6A4F] text-white border-[#2D6A4F]'
+						: 'bg-white text-[#1B4332] border-[#C3DBC9] hover:bg-[#E8F3EC]'}"
+				>
+					Motor ON
+				</button>
+				<button
+					type="button"
+					disabled={!pumpAutomationUnlocked || pumpSaving}
+					on:click={() => setPumpControlMode('MANUAL_OFF')}
+					class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all disabled:opacity-45 {pumpControlMode === 'MANUAL_OFF' && pumpAutomationUnlocked
+						? 'bg-red-700 text-white border-red-700'
+						: 'bg-white text-red-800 border-red-200 hover:bg-red-50'}"
+				>
+					Motor OFF
+				</button>
+			</div>
 		</section>
 
 		<!-- Trend Charts: Dual Soil Sensors + DHT22 Temperature + DHT22 Humidity -->
