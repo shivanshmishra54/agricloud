@@ -1,1 +1,5 @@
 name,isBaseline,mae,rmse,r2
+PersistenceBaseline,True,0.09,0.108,0.9997
+LinearRegression,False,0.0371,0.0705,0.9999
+DecisionTreeRegressor,False,0.5933,0.6511,0.9899
+RandomForestRegressor,False,0.5861,0.6487,0.99

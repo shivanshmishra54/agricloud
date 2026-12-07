@@ -1,20 +1,20 @@
 {
   "quality": {
-    "rawInputRows": 2,
-    "validChronologicalRows": 2,
+    "rawInputRows": 60,
+    "validChronologicalRows": 60,
     "duplicatesRemoved": 0,
     "invalidTimestampDropped": 0,
     "outliersFlagged": 0,
-    "durationHours": 0.5,
-    "medianSamplingMinutes": 30.0,
-    "sensor1CalibratedRows": 2,
-    "sensor2CalibratedRows": 2,
+    "durationHours": 19.67,
+    "medianSamplingMinutes": 20.0,
+    "sensor1CalibratedRows": 60,
+    "sensor2CalibratedRows": 60,
     "sensor1CalibrationStatus": "CALIBRATED",
     "sensor2CalibrationStatus": "CALIBRATED",
     "temperatureCoveragePct": 100.0,
-    "humidityCoveragePct": 100.0,
+    "humidityCoveragePct": 0.0,
     "missingTemperaturePct": 0.0,
-    "missingHumidityPct": 0.0,
+    "missingHumidityPct": 100.0,
     "irrigationCyclesObserved": 0,
     "validatedLabelsCount": 0,
     "cropStagesObserved": [
@@ -22,16 +22,14 @@
     ]
   },
   "readiness": {
-    "smokeTestReady": false,
+    "smokeTestReady": true,
     "productionFieldReady": false,
-    "status": "INSUFFICIENT_DATA",
+    "status": "READY_FOR_PIPELINE",
     "isDemoSource": false,
-    "blockers": [
-      "Only 2 calibrated sequential observations available; at least 30 required even for initial pipeline smoke-test."
-    ],
+    "blockers": [],
     "warnings": [
-      "Dataset has 2 rows (< 200 recommended for reliable field generalization).",
-      "Collection span is 0.5h (< 72.0h multi-day minimum).",
+      "Dataset has 60 rows (< 200 recommended for reliable field generalization).",
+      "Collection span is 19.67h (< 72.0h multi-day minimum).",
       "Observed only 0 complete irrigation wetting/drying cycle(s); >= 2 cycles recommended.",
       "No validated sugarcane irrigation target labels present; classification model training skipped (rule-based advisory active).",
       "Limited crop growth-stage coverage; model cannot generalize across sugarcane growth stages."

@@ -98,71 +98,175 @@ def normalize_csv_row(row: dict[str, Any]) -> dict[str, Any]:
 
 def load_manzano_paraguay_csv(
     csv_path: str | Path = "ml/data/external/manzano_2022_paraguay_sugarcane/Manzano2022COMPAG_data.csv",
+    sensor1_node: str = "1",
+    sensor2_node: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """
     Adapter for Mendeley Data 'Soil moisture and temperature data in agricultural soil'
     (DOI: 10.17632/fpbfmc9vnm.2, Paraguay sugarcane field, CC BY 4.0).
-    Maps Node_ID=1 -> Sensor 1 and Node_ID=2 -> Sensor 2 (or returns multi-node rows for group-aware split).
+
+    Handles both schema variants (`t,Node_ID,Temp,Moist` and `Timestamp,Node_ID,z_T,z_M`),
+    deduplicates exact per-node repeats, selects continuous paired nodes (avoiding
+    multi-day node outages such as Node 2 when full 12-node data is present), and
+    aligns staggered wireless node transmissions into uniform sampling buckets.
     """
     path = Path(csv_path)
     if not path.exists():
-        raise FileNotFoundError(
-            f"External Mendeley dataset not found at {path}. Download manually from https://data.mendeley.com/datasets/fpbfmc9vnm"
-        )
+        alt_path = Path("ml/data/external/Manzano2022COMPAG_data.csv")
+        if alt_path.exists():
+            path = alt_path
+        else:
+            raise FileNotFoundError(
+                f"External Mendeley dataset not found at {path}. Download manually from https://data.mendeley.com/datasets/fpbfmc9vnm"
+            )
 
-    rows_by_ts: dict[str, dict[str, Any]] = {}
+    from collections import defaultdict
+    import statistics
+
+    per_node_seen: dict[str, set[str]] = defaultdict(set)
+    per_node_points: dict[str, list[tuple[datetime, str, float, float]]] = defaultdict(list)
     raw_count = 0
+    parse_errors = 0
+    duplicates_skipped = 0
+
     with path.open("r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for r in reader:
             raw_count += 1
             ts_raw = r.get("t") or r.get("Timestamp") or r.get("timestamp")
             node = str(r.get("Node_ID") or r.get("node_id") or "").strip()
-            z_m = r.get("z_M") or r.get("Soil moisture") or r.get("soil_moisture")
-            z_t = r.get("z_T") or r.get("Temperature") or r.get("temperature")
-            if not ts_raw or node not in ("1", "2"):
+            z_m_raw = r.get("Moist") or r.get("z_M") or r.get("Soil moisture") or r.get("soil_moisture")
+            z_t_raw = r.get("Temp") or r.get("z_T") or r.get("Temperature") or r.get("temperature")
+            if not ts_raw or not node or z_m_raw in (None, ""):
+                parse_errors += 1
                 continue
 
-            # Parse DD-MMM-YYYY HH:mm:ss if needed
+            ts_clean = ts_raw.strip()
             try:
-                dt = datetime.strptime(ts_raw.strip(), "%d-%b-%Y %H:%M:%S").replace(tzinfo=timezone.utc)
-                ts_iso = dt.isoformat()
+                dt = datetime.strptime(ts_clean, "%d-%b-%Y %H:%M:%S").replace(tzinfo=timezone.utc)
             except ValueError:
-                ts_iso = ts_raw.strip()
+                try:
+                    dt = datetime.fromisoformat(ts_clean.replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    parse_errors += 1
+                    continue
 
-            entry = rows_by_ts.setdefault(
-                ts_iso,
+            try:
+                moist_val = float(z_m_raw)
+                temp_val = float(z_t_raw) if z_t_raw not in (None, "") else float("nan")
+            except (TypeError, ValueError):
+                parse_errors += 1
+                continue
+
+            ts_iso = dt.isoformat()
+            if ts_iso in per_node_seen[node]:
+                duplicates_skipped += 1
+                continue
+            per_node_seen[node].add(ts_iso)
+            per_node_points[node].append((dt, ts_iso, temp_val, moist_val))
+
+    if sensor1_node not in per_node_points:
+        available = sorted(per_node_points.keys(), key=lambda x: (len(x), x))
+        if not available:
+            return [], {
+                "source": str(path),
+                "datasetType": "EXTERNAL_REAL_SUGARCANE",
+                "cropType": "sugarcane",
+                "rawCount": raw_count,
+                "sugarcaneRows": 0,
+            }
+        sensor1_node = available[0]
+
+    # Choose continuous second field zone node when multi-node dataset is loaded
+    if sensor2_node is None:
+        if "2" in per_node_points and "3" not in per_node_points:
+            sensor2_node = "2"
+        elif "2" in per_node_points and "3" in per_node_points:
+            b2 = {int(pt[0].timestamp() // 1200) for pt in per_node_points["2"]}
+            b3 = {int(pt[0].timestamp() // 1200) for pt in per_node_points["3"]}
+            sensor2_node = "3" if len(b3) > len(b2) * 1.5 else "2"
+        else:
+            others = [k for k in sorted(per_node_points.keys()) if k != sensor1_node]
+            sensor2_node = others[0] if others else sensor1_node
+
+    pts1 = sorted(per_node_points.get(sensor1_node, []), key=lambda x: x[0])
+    pts2 = sorted(per_node_points.get(sensor2_node, []), key=lambda x: x[0]) if sensor2_node != sensor1_node else []
+
+    ts1_set = {p[1] for p in pts1}
+    ts2_set = {p[1] for p in pts2}
+    min_pair = min(len(ts1_set), len(ts2_set)) if ts2_set else len(ts1_set)
+    overlap_ratio = (len(ts1_set & ts2_set) / min_pair) if min_pair > 0 else 1.0
+
+    # Compute sampling cadence to determine uniform alignment window
+    dts_min = [(pts1[i][0] - pts1[i - 1][0]).total_seconds() / 60.0 for i in range(1, len(pts1))]
+    med_dt_min = statistics.median(dts_min) if dts_min else 20.0
+    if overlap_ratio >= 0.5 or not pts2 or med_dt_min < 10.0:
+        bucket_seconds = 0
+    else:
+        bucket_min = max(5, min(20, int(round(med_dt_min / 5.0) * 5)))
+        bucket_seconds = bucket_min * 60
+
+    buckets: dict[int | str, dict[str, Any]] = {}
+    for idx_pts, sensor_slot in [(pts1, "m1"), (pts2, "m2")]:
+        for dt, ts_iso, temp_val, moist_val in idx_pts:
+            key: int | str = int(dt.timestamp() // bucket_seconds) * bucket_seconds if bucket_seconds > 0 else ts_iso
+            slot = buckets.setdefault(
+                key,
                 {
-                    "timestamp": ts_iso,
-                    "crop_type": "sugarcane",
-                    "data_source": "EXTERNAL_MENDELEY_SUGARCANE",
-                    "device_id": "MANZANO_PARAGUAY_2022",
-                    "soil_1_raw": None,
-                    "soil_1_pct": None,
-                    "soil_1_plot": "NODE_1",
-                    "soil_2_raw": None,
-                    "soil_2_pct": None,
-                    "soil_2_plot": "NODE_2",
-                    "temperature_c": None,
-                    "humidity_pct": None,
-                    "pump_on": None,
-                    "crop_growth_stage": "UNKNOWN",
+                    "timestamp": datetime.fromtimestamp(key, tz=timezone.utc).isoformat()
+                    if isinstance(key, int)
+                    else ts_iso,
+                    "m1": [],
+                    "m2": [],
+                    "t": [],
                 },
             )
-            if node == "1":
-                entry["soil_1_pct"] = z_m
-                entry["temperature_c"] = z_t  # Note: soil temp in Manzano 2022
-            elif node == "2":
-                entry["soil_2_pct"] = z_m
+            slot[sensor_slot].append(moist_val)
+            if temp_val == temp_val:  # not NaN
+                slot["t"].append(temp_val)
 
-    rows = list(rows_by_ts.values())
+    ordered_keys = sorted(buckets.keys())
+    rows: list[dict[str, Any]] = []
+    for k in ordered_keys:
+        b = buckets[k]
+        rows.append(
+            {
+                "timestamp": b["timestamp"],
+                "crop_type": "sugarcane",
+                "data_source": "EXTERNAL_REAL_SUGARCANE",
+                "device_id": "MANZANO_PARAGUAY_2022",
+                "soil_1_raw": None,
+                "soil_1_pct": round(sum(b["m1"]) / len(b["m1"]), 3) if b["m1"] else None,
+                "soil_1_plot": f"NODE_{sensor1_node}",
+                "soil_2_raw": None,
+                "soil_2_pct": round(sum(b["m2"]) / len(b["m2"]), 3) if b["m2"] else None,
+                "soil_2_plot": f"NODE_{sensor2_node}",
+                "temperature_c": round(sum(b["t"]) / len(b["t"]), 3) if b["t"] else None,
+                "humidity_pct": None,
+                "pump_on": None,
+                "crop_growth_stage": "UNKNOWN",
+            }
+        )
+
     meta = {
         "source": str(path),
         "datasetType": "EXTERNAL_REAL_SUGARCANE",
         "cropType": "sugarcane",
         "rawCount": raw_count,
+        "pairedRawCount": len(pts1) + len(pts2),
         "sugarcaneRows": len(rows),
-        "note": "Manzano et al. 2022 Paraguay sugarcane field; temperature column reflects soil temperature (z_T).",
+        "sensor1Node": sensor1_node,
+        "sensor2Node": sensor2_node,
+        "bucketMinutes": (bucket_seconds // 60) if bucket_seconds > 0 else 0,
+        "duplicatesSkipped": duplicates_skipped,
+        "parseErrors": parse_errors,
+        "note": (
+            f"Manzano et al. 2022 Paraguay sugarcane field (Node {sensor1_node} -> SOIL_01, "
+            f"Node {sensor2_node} -> SOIL_02); temperature reflects soil temperature (z_T), "
+            "and air humidity/pump logs are absent in the field dataset."
+        ),
     }
     return rows, meta
 

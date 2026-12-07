@@ -4,7 +4,7 @@
     "decision": "IRRIGATION_NOT_CURRENTLY_REQUIRED",
     "soilCondition": "OPTIMAL",
     "urgency": "LOW",
-    "reason": "Calibrated moisture: avg 53.1% (min 51.8%). Average moisture (53.1%) is within configured window (45.0%\u201375.0%). Crop growth stage is unknown; generic sugarcane baseline thresholds applied.",
+    "reason": "Calibrated moisture: avg 56.9% (min 50.5%). Average moisture (56.9%) is within configured window (45.0%\u201375.0%). Crop growth stage is unknown; generic sugarcane baseline thresholds applied.",
     "stageContext": {
       "label": "Unknown Growth Stage",
       "fao56_kc": null,
@@ -14,6 +14,7 @@
     },
     "missingInformation": [
       "Crop growth stage is unknown (configure in Settings for stage-aware context).",
+      "DHT22 humidity reading unavailable.",
       "Soil type/texture not configured.",
       "No rain gauge or flow-volume sensor connected; advice is moisture/climate-based only."
     ],
@@ -25,18 +26,33 @@
   "anomalyDetection": {
     "SOIL_01": {
       "sensorId": "SOIL_01",
-      "status": "INSUFFICIENT_HISTORY",
+      "status": "NOMINAL",
       "anomaliesDetected": 0,
       "flags": [],
-      "note": "Need at least 4 sequential readings for statistical anomaly checks."
+      "note": "Distinguishes sensor hardware faults from genuine agricultural drying."
     },
     "SOIL_02": {
       "sensorId": "SOIL_02",
-      "status": "INSUFFICIENT_HISTORY",
+      "status": "NOMINAL",
       "anomaliesDetected": 0,
       "flags": [],
-      "note": "Need at least 4 sequential readings for statistical anomaly checks."
+      "note": "Distinguishes sensor hardware faults from genuine agricultural drying."
     }
   },
-  "sensorForecasts": {}
+  "sensorForecasts": {
+    "SOIL_01": {
+      "currentMoisturePct": 63.36,
+      "predictedNextMoisturePct": 63.28,
+      "expectedChangePct": -0.08,
+      "trend": "STABLE",
+      "sourceTimestamp": "2022-03-10T08:20:00+00:00"
+    },
+    "SOIL_02": {
+      "currentMoisturePct": 50.52,
+      "predictedNextMoisturePct": 50.46,
+      "expectedChangePct": -0.06,
+      "trend": "STABLE",
+      "sourceTimestamp": "2022-03-10T08:20:00+00:00"
+    }
+  }
 }

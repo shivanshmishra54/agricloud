@@ -630,6 +630,7 @@ export async function getMlAdvisory({
 	}
 
 	const isDemo = report.trainedOn === 'DEMO_DATA';
+	const isExternalField = report.trainedOn === 'EXTERNAL_REAL_SUGARCANE';
 	const dqWarnings = [];
 	if (report.dataQuality?.outliersFlagged > 0) {
 		dqWarnings.push(`${report.dataQuality.outliersFlagged} outlier observations flagged during cleaning.`);
@@ -642,7 +643,7 @@ export async function getMlAdvisory({
 		advisoryType: 'ML_PREDICTION',
 		cropType: 'sugarcane',
 		modelStatus: 'TRAINED',
-		transparencyLabel: isDemo ? 'DEMO MODEL' : 'LIVE DATA MODEL',
+		transparencyLabel: isDemo ? 'DEMO MODEL' : isExternalField ? 'EXTERNAL SUGARCANE MODEL' : 'LIVE DATA MODEL',
 		trainedOn: report.trainedOn,
 		isDemoModel: isDemo,
 		modelName: report.selectedModel?.name || 'LinearRegression',
@@ -679,7 +680,9 @@ export async function getMlAdvisory({
 		reason,
 		note: isDemo
 			? 'DEMO MODEL: trained on simulated sugarcane data strictly for pipeline verification, not calibrated field validation.'
-			: 'LIVE DATA MODEL: trained on recorded ESP32 telemetry; always verify physical soil moisture before irrigating.',
+			: isExternalField
+				? 'EXTERNAL SUGARCANE MODEL: trained on Manzano et al. (2022) Paraguay sugarcane field telemetry; verify local ESP32 calibration before irrigating.'
+				: 'LIVE DATA MODEL: trained on recorded ESP32 telemetry; always verify physical soil moisture before irrigating.',
 		missingInformation,
 		limitations: report.limitations || [
 			'No rainfall or water-flow sensor inputs available.',

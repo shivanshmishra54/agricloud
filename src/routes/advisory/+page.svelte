@@ -81,7 +81,9 @@
 	function formatTransparencyLabel(adv) {
 		if (!adv) return 'MODEL NOT TRAINED';
 		if (adv.modelStatus === 'TRAINED') {
-			return adv.isDemoModel || adv.trainedOn === 'DEMO_DATA' ? 'DEMO MODEL' : 'LIVE-DATA MODEL';
+			if (adv.isDemoModel || adv.trainedOn === 'DEMO_DATA') return 'DEMO MODEL';
+			if (adv.trainedOn === 'EXTERNAL_REAL_SUGARCANE') return 'EXTERNAL SUGARCANE MODEL';
+			return 'LIVE-DATA MODEL';
 		}
 		if (adv.modelStatus === 'INSUFFICIENT_DATA') return 'INSUFFICIENT DATA';
 		return 'MODEL NOT TRAINED';
@@ -364,7 +366,11 @@
 									Held-Out Test Evaluation: Actual vs Predicted ({selectedChartSensor})
 								</span>
 								<span class="text-[11px] text-[#526058]">
-									{isDemoModel ? 'Synthetic DEMO_DATA validation' : 'Real telemetry test split'}
+									{isDemoModel
+										? 'Synthetic DEMO_DATA validation'
+										: mlAdv?.trainedOn === 'EXTERNAL_REAL_SUGARCANE'
+											? 'Manzano 2022 sugarcane test split'
+											: 'Real telemetry test split'}
 								</span>
 							</div>
 							<Chart options={actualVsPredChartOptions} />

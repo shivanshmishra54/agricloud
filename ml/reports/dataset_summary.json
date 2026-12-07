@@ -1,9 +1,23 @@
 {
-  "source": "unit-test",
-  "rawRows": 2,
-  "totalRows": 0,
-  "trainRows": 0,
-  "testRows": 0,
+  "source": "C:\\Users\\SHIVAN~1\\AppData\\Local\\Temp\\tmp7m5xrtlu\\manzano_sample.csv",
+  "rawRows": 60,
+  "totalRows": 114,
+  "trainRows": 90,
+  "testRows": 24,
+  "splitDetails": {
+    "SOIL_01": {
+      "total": 57,
+      "train": 45,
+      "test": 12
+    },
+    "SOIL_02": {
+      "total": 57,
+      "train": 45,
+      "test": 12
+    }
+  },
+  "timeSpanStart": "2022-03-09T13:00:00+00:00",
+  "timeSpanEnd": "2022-03-10T08:40:00+00:00",
   "features": [
     "moisture_pct",
     "moisture_lag_1",

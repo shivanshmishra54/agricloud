@@ -1,5 +1,69 @@
 {
-  "status": "NOT_TRAINED",
-  "selectedModel": null,
-  "modelsCompared": []
+  "status": "TRAINED",
+  "selectedModel": {
+    "name": "LinearRegression",
+    "metrics": {
+      "mae": 0.0371,
+      "rmse": 0.0705,
+      "r2": 0.9999
+    },
+    "inferenceWeights": {
+      "intercept": 0.031129,
+      "coefficients": {
+        "moisture_pct": 0.99955,
+        "moisture_lag_1": -0.000423,
+        "moisture_delta_1": -0.19309,
+        "rolling_mean_3": -0.000432,
+        "rolling_trend_3": -0.334652,
+        "temperature_c": -0.002687,
+        "temp_delta_1": -0.00273,
+        "humidity_pct": 0.0,
+        "humidity_delta_1": 0.0,
+        "pump_on": 0.0,
+        "time_since_irrigation_hrs": 0.0,
+        "hour_of_day": -7.4e-05,
+        "stage_code": 0.0,
+        "sensor_index": 0.006438
+      },
+      "note": "LinearRegression coefficients exported for lightweight Node.js serverless inference."
+    }
+  },
+  "modelsCompared": [
+    {
+      "name": "PersistenceBaseline",
+      "metrics": {
+        "mae": 0.09,
+        "rmse": 0.108,
+        "r2": 0.9997
+      },
+      "isBaseline": true
+    },
+    {
+      "name": "LinearRegression",
+      "metrics": {
+        "mae": 0.0371,
+        "rmse": 0.0705,
+        "r2": 0.9999
+      },
+      "isBaseline": false
+    },
+    {
+      "name": "DecisionTreeRegressor",
+      "metrics": {
+        "mae": 0.5933,
+        "rmse": 0.6511,
+        "r2": 0.9899
+      },
+      "isBaseline": false
+    },
+    {
+      "name": "RandomForestRegressor",
+      "metrics": {
+        "mae": 0.5861,
+        "rmse": 0.6487,
+        "r2": 0.99
+      },
+      "isBaseline": false
+    }
+  ]
 }

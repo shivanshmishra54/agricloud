@@ -254,5 +254,38 @@ class TestAgriCloudSugarcaneMLPipeline(unittest.TestCase):
                 self.assertFalse(reg3["promotedToActive"])
 
 
+    def test_manzano_csv_alignment_and_training(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = Path(tmpdir) / "manzano_sample.csv"
+            start_dt = datetime(2022, 3, 9, 13, 0, tzinfo=timezone.utc)
+            lines = ["t,Node_ID,Temp,Moist"]
+            for i in range(60):
+                dt1 = start_dt + timedelta(minutes=i * 20)
+                dt3 = start_dt + timedelta(minutes=i * 20 + 7)
+                m1 = 68.0 - 0.08 * i + (0.2 if i % 6 == 0 else 0.0)
+                m3 = 54.0 - 0.06 * i
+                t_val = 25.0 + (i % 5) * 0.4
+                lines.append(f"{dt1.strftime('%d-%b-%Y %H:%M:%S')},1,{t_val:.2f},{m1:.2f}")
+                lines.append(f"{dt3.strftime('%d-%b-%Y %H:%M:%S')},3,{t_val + 0.2:.2f},{m3:.2f}")
+                if i < 10:
+                    dt2 = start_dt + timedelta(minutes=i * 5 + 2)
+                    lines.append(f"{dt2.strftime('%d-%b-%Y %H:%M:%S')},2,{t_val:.2f},45.00")
+            csv_path.write_text("\n".join(lines), encoding="utf-8")
+
+            from preprocessing.loaders import load_manzano_paraguay_csv
+
+            rows, meta = load_manzano_paraguay_csv(csv_path)
+            self.assertEqual(meta["sensor1Node"], "1")
+            self.assertEqual(meta["sensor2Node"], "3")
+            self.assertEqual(meta["bucketMinutes"], 20)
+            report = run_sugarcane_pipeline(rows, source_meta=meta, mode="evaluate", crop="sugarcane")
+            self.assertEqual(report["status"], "TRAINED")
+            self.assertEqual(report["trainedOn"], "EXTERNAL_REAL_SUGARCANE")
+            self.assertGreaterEqual(report["dataQuality"]["sensor1CalibratedRows"], 55)
+            self.assertGreaterEqual(report["dataQuality"]["sensor2CalibratedRows"], 55)
+            self.assertEqual(report["dataQuality"]["temperatureCoveragePct"], 100.0)
+            self.assertGreater(report["selectedModel"]["metrics"]["r2"], 0.9)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -83,8 +83,84 @@ def _predict_linear_pure(X: list[list[float]], intercept: float, coefs: list[flo
     return [intercept + sum(c * x for c, x in zip(coefs, row)) for row in X]
 
 
+def _compute_z_stats(X: list[list[float]]) -> tuple[list[float], list[float]]:
+    n = len(X)
+    p = len(X[0])
+    means = [sum(row[j] for row in X) / n for j in range(p)]
+    stds: list[float] = []
+    for j in range(p):
+        var = sum((row[j] - means[j]) ** 2 for row in X) / n
+        sd = math.sqrt(var)
+        stds.append(sd if sd > 1e-9 else 0.0)
+    return means, stds
+
+
+def _apply_z_stats(X: list[list[float]], means: list[float], stds: list[float]) -> list[list[float]]:
+    p = len(means)
+    return [[((row[j] - means[j]) / stds[j] if stds[j] > 0 else 0.0) for j in range(p)] for row in X]
+
+
+def _fit_tuned_linear_pure(X_train: list[list[float]], y_train: list[float]) -> tuple[float, list[float]]:
+    """
+    Fit standardized Ridge OLS with chronological inner train/validation selection
+    across direct and winsorized-residual targets, returning unstandardized raw weights.
+    """
+    n = len(X_train)
+    p = len(X_train[0])
+    if n < 40:
+        return _fit_ridge_ols_pure(X_train, y_train, alpha=1e-2)
+
+    val_split = int(n * 0.75)
+    X_sub, y_sub = X_train[:val_split], y_train[:val_split]
+    X_val, y_val = X_train[val_split:], y_train[val_split:]
+
+    means_sub, stds_sub = _compute_z_stats(X_sub)
+    X_sub_z = _apply_z_stats(X_sub, means_sub, stds_sub)
+    X_val_z = _apply_z_stats(X_val, means_sub, stds_sub)
+
+    dy_sub = [y_sub[i] - X_sub[i][0] for i in range(len(X_sub))]
+    dy_abs = sorted(abs(d) for d in dy_sub)
+    clip_lim = max(2.0, dy_abs[int(0.98 * (len(dy_abs) - 1))])
+    dy_sub_clip = [max(-clip_lim, min(clip_lim, d)) for d in dy_sub]
+
+    best_cfg = ("direct", 1.0)
+    best_val_rmse = float("inf")
+
+    for mode, target_vec in [("direct", y_sub), ("residual_clip", dy_sub_clip)]:
+        for alpha in (0.1, 1.0, 10.0, 100.0, 500.0):
+            b0_z, w_z = _fit_ridge_ols_pure(X_sub_z, target_vec, alpha=alpha)
+            if mode == "direct":
+                preds = _predict_linear_pure(X_val_z, b0_z, w_z)
+            else:
+                preds = [X_val[i][0] + (b0_z + sum(c * x for c, x in zip(w_z, X_val_z[i]))) for i in range(len(X_val))]
+            preds = [max(0.0, min(100.0, v)) for v in preds]
+            rmse = math.sqrt(sum((yt - yp) ** 2 for yt, yp in zip(y_val, preds)) / len(y_val))
+            if rmse < best_val_rmse:
+                best_val_rmse = rmse
+                best_cfg = (mode, alpha)
+
+    mode, alpha = best_cfg
+    means, stds = _compute_z_stats(X_train)
+    X_tr_z = _apply_z_stats(X_train, means, stds)
+    if mode == "direct":
+        b0_z, w_z = _fit_ridge_ols_pure(X_tr_z, y_train, alpha=alpha)
+        raw_coefs = [(w_z[j] / stds[j] if stds[j] > 0 else 0.0) for j in range(p)]
+        raw_intercept = b0_z - sum(raw_coefs[j] * means[j] for j in range(p))
+        return raw_intercept, raw_coefs
+
+    dy_tr = [y_train[i] - X_train[i][0] for i in range(n)]
+    dy_abs_full = sorted(abs(d) for d in dy_tr)
+    clip_full = max(2.0, dy_abs_full[int(0.98 * (len(dy_abs_full) - 1))])
+    dy_tr_clip = [max(-clip_full, min(clip_full, d)) for d in dy_tr]
+    b0_z, w_z = _fit_ridge_ols_pure(X_tr_z, dy_tr_clip, alpha=alpha)
+    raw_coefs = [(w_z[j] / stds[j] if stds[j] > 0 else 0.0) for j in range(p)]
+    raw_intercept = b0_z - sum(raw_coefs[j] * means[j] for j in range(p))
+    raw_coefs[0] += 1.0  # Embed y[t] + predicted delta back into raw linear inferenceWeights
+    return raw_intercept, raw_coefs
+
+
 def _fit_tree_pure(
-    X: list[list[float]], y: list[float], max_depth: int = 4, min_leaf: int = 3, depth: int = 0
+    X: list[list[float]], y: list[float], max_depth: int = 4, min_leaf: int = 3, depth: int = 0, max_bins: int = 24
 ) -> dict[str, Any]:
     if depth >= max_depth or len(y) <= max(2, min_leaf * 2):
         return {"leaf": True, "value": sum(y) / len(y)}
@@ -94,20 +170,33 @@ def _fit_tree_pure(
     best_thresh = None
     best_left: list[int] = []
     best_right: list[int] = []
+    n = len(X)
+    total_sum = sum(y)
 
     for feat in range(len(X[0])):
-        vals = sorted({row[feat] for row in X})
-        for k in range(len(vals) - 1):
-            thresh = (vals[k] + vals[k + 1]) / 2.0
+        col_vals = sorted(row[feat] for row in X)
+        if col_vals[0] == col_vals[-1]:
+            continue
+        if len(col_vals) <= max_bins:
+            unique_vals = sorted(set(col_vals))
+            thresholds = [(unique_vals[k] + unique_vals[k + 1]) / 2.0 for k in range(len(unique_vals) - 1)]
+        else:
+            step = max(1, (n - 1) // max_bins)
+            thresholds = sorted({col_vals[i] for i in range(min_leaf - 1, n - min_leaf, step)})
+
+        for thresh in thresholds:
             left_idx = [i for i, r in enumerate(X) if r[feat] <= thresh]
-            right_idx = [i for i, r in enumerate(X) if r[feat] > thresh]
-            if len(left_idx) < min_leaf or len(right_idx) < min_leaf:
+            if len(left_idx) < min_leaf or (n - len(left_idx)) < min_leaf:
                 continue
             ly = [y[i] for i in left_idx]
-            ry = [y[i] for i in right_idx]
-            lm = sum(ly) / len(ly)
-            rm = sum(ry) / len(ry)
-            sse = sum((v - lm) ** 2 for v in ly) + sum((v - rm) ** 2 for v in ry)
+            ls = sum(ly)
+            rs = total_sum - ls
+            n_left = len(ly)
+            n_right = n - n_left
+            lm = ls / n_left
+            rm = rs / n_right
+            right_idx = [i for i, r in enumerate(X) if r[feat] > thresh]
+            sse = sum((v - lm) ** 2 for v in ly) + sum((y[i] - rm) ** 2 for i in right_idx)
             if sse < best_sse:
                 best_sse = sse
                 best_feat = feat
@@ -122,8 +211,8 @@ def _fit_tree_pure(
         "leaf": False,
         "feature": best_feat,
         "threshold": best_thresh,
-        "left": _fit_tree_pure([X[i] for i in best_left], [y[i] for i in best_left], max_depth, min_leaf, depth + 1),
-        "right": _fit_tree_pure([X[i] for i in best_right], [y[i] for i in best_right], max_depth, min_leaf, depth + 1),
+        "left": _fit_tree_pure([X[i] for i in best_left], [y[i] for i in best_left], max_depth, min_leaf, depth + 1, max_bins),
+        "right": _fit_tree_pure([X[i] for i in best_right], [y[i] for i in best_right], max_depth, min_leaf, depth + 1, max_bins),
     }
 
 
@@ -136,14 +225,14 @@ def _predict_tree_row(node: dict[str, Any], row: list[float]) -> float:
 
 
 def _fit_bagged_forest_pure(
-    X: list[list[float]], y: list[float], n_trees: int = 12, max_depth: int = 5, seed: int = 42
+    X: list[list[float]], y: list[float], n_trees: int = 16, max_depth: int = 5, min_leaf: int = 2, seed: int = 42
 ) -> list[dict[str, Any]]:
     rng = random.Random(seed)
     n = len(X)
     trees: list[dict[str, Any]] = []
     for _ in range(n_trees):
         idxs = [rng.randrange(0, n) for _ in range(n)]
-        trees.append(_fit_tree_pure([X[i] for i in idxs], [y[i] for i in idxs], max_depth=max_depth, min_leaf=2))
+        trees.append(_fit_tree_pure([X[i] for i in idxs], [y[i] for i in idxs], max_depth=max_depth, min_leaf=min_leaf))
     return trees
 
 
@@ -243,18 +332,29 @@ def train_and_evaluate_forecaster(
         lr_intercept = float(lr.intercept_)
         lr_coefs = [float(c) for c in lr.coef_]
     else:
-        lr_intercept, lr_coefs = _fit_ridge_ols_pure(X_train, y_train, alpha=1e-3)
+        lr_intercept, lr_coefs = _fit_tuned_linear_pure(X_train, y_train)
         lr_p = [float(max(0.0, min(100.0, v))) for v in _predict_linear_pure(X_test, lr_intercept, lr_coefs)]
         models_compared.append({"name": "LinearRegression", "metrics": evaluate_regression(y_test, lr_p), "isBaseline": False})
         preds_by_model["LinearRegression"] = lr_p
 
-        dt_tree = _fit_tree_pure(X_train, y_train, max_depth=4, min_leaf=3)
-        dt_p = [float(max(0.0, min(100.0, _predict_tree_row(dt_tree, row)))) for row in X_test]
+        use_residual_trees = len(X_train) >= 100
+        tree_target = [y_train[i] - X_train[i][0] for i in range(len(X_train))] if use_residual_trees else y_train
+        adaptive_leaf = max(3, min(15, len(X_train) // 100)) if use_residual_trees else 3
+
+        dt_tree = _fit_tree_pure(X_train, tree_target, max_depth=4, min_leaf=adaptive_leaf)
+        if use_residual_trees:
+            dt_p = [float(max(0.0, min(100.0, X_test[i][0] + _predict_tree_row(dt_tree, X_test[i])))) for i in range(len(X_test))]
+        else:
+            dt_p = [float(max(0.0, min(100.0, _predict_tree_row(dt_tree, row)))) for row in X_test]
         models_compared.append({"name": "DecisionTreeRegressor", "metrics": evaluate_regression(y_test, dt_p), "isBaseline": False})
         preds_by_model["DecisionTreeRegressor"] = dt_p
 
-        rf_trees = _fit_bagged_forest_pure(X_train, y_train, n_trees=12, max_depth=5)
-        rf_p = [float(max(0.0, min(100.0, v))) for v in _predict_forest_pure(rf_trees, X_test)]
+        rf_trees = _fit_bagged_forest_pure(X_train, tree_target, n_trees=16, max_depth=5, min_leaf=adaptive_leaf)
+        rf_raw = _predict_forest_pure(rf_trees, X_test)
+        if use_residual_trees:
+            rf_p = [float(max(0.0, min(100.0, X_test[i][0] + rf_raw[i]))) for i in range(len(X_test))]
+        else:
+            rf_p = [float(max(0.0, min(100.0, v))) for v in rf_raw]
         models_compared.append({"name": "RandomForestRegressor", "metrics": evaluate_regression(y_test, rf_p), "isBaseline": False})
         preds_by_model["RandomForestRegressor"] = rf_p
 

@@ -16,13 +16,13 @@ if str(ML_DIR) not in sys.path:
 from agronomy.sugarcane import validate_crop_type
 from demo_data_generator import generate_demo_dataset
 from pipeline import run_sugarcane_pipeline
-from preprocessing.loaders import load_csv_dataset, load_from_api
+from preprocessing.loaders import load_csv_dataset, load_from_api, load_manzano_paraguay_csv
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate AgriCloud Sugarcane Models")
     parser.add_argument("--crop", default="sugarcane")
-    parser.add_argument("--source", choices=["demo", "live", "mock", "csv"], default="demo")
+    parser.add_argument("--source", choices=["demo", "live", "mock", "csv", "manzano"], default="demo")
     parser.add_argument("--input", default="ml/data/demo_sugarcane_telemetry.csv")
     parser.add_argument("--api-url", default="http://localhost:5173")
     args = parser.parse_args()
@@ -31,8 +31,8 @@ def main() -> None:
     if args.source == "demo":
         path = generate_demo_dataset(args.input)
         rows, meta = load_csv_dataset(path, expected_crop=args.crop)
-    elif args.source == "csv":
-        rows, meta = load_csv_dataset(args.input, expected_crop=args.crop)
+    elif args.source == "manzano":
+        rows, meta = load_manzano_paraguay_csv(args.input)
     else:
         rows, meta = load_from_api(args.api_url, data_source=args.source.upper())
 
